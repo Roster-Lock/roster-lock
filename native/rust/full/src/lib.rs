@@ -37,11 +37,15 @@ pub fn default_download_plugins() -> roster_lock_core::pieces::DownloadPlugins {
 
 /// A piece store in the pieces folder `folder` (created if needed), using
 /// the bundled pieces folders read-only, with this build's download plugins.
-/// Running games may share one pieces folder.
+/// Running games may share one pieces folder; `stale_claim_after` is how
+/// long a crashed game's unfinished download holds the others up
+/// (sqlite_index::DEFAULT_STALE_AFTER is 30s, and every game sharing the
+/// folder should use the same value).
 #[cfg(feature = "piece-store-sqlite")]
 pub fn open_piece_store(
     folder: &std::path::Path,
     bundled_folders: &[&std::path::Path],
+    stale_claim_after: std::time::Duration,
 ) -> Result<roster_lock_core::pieces::LocalPieceStore, roster_lock_core::Error> {
     use roster_lock_core::pieces::{BundledPieces, LocalPieceStore};
     use roster_lock_core::Error;
@@ -57,7 +61,8 @@ pub fn open_piece_store(
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;
-    let index = sqlite_index::SqlitePieceIndex::open(folder)?;
+    let mut index = sqlite_index::SqlitePieceIndex::open(folder)?;
+    index.set_stale_after(stale_claim_after);
     let fs = filesystem::StdFilesystem::new(folder)
         .map_err(|e| Error::new(format!("{}: {e}", folder.display())))?;
     Ok(LocalPieceStore::new(

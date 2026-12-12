@@ -77,9 +77,10 @@ as the TS match-agent's store. `roster_lock::open_piece_store` opens one.
   absolute or climb out with `..` fail the download.
 - **Several running games may share one pieces folder.** A download is claimed
   in the database; other processes wait for it instead of downloading the
-  piece again. A claim not kept alive for 60 seconds is from a process that
-  died and is taken over, so a crashed game can delay others by up to a
-  minute, never block them.
+  piece again. A thread keeps each claim alive while its download runs; a
+  claim not kept alive for the stale time (30 seconds unless the game passes
+  its own to `open_piece_store`) is from a process that died and is taken
+  over, so a crashed game delays others by at most that, never blocks them.
 - A game with its own storage implements `PieceIndex` and `Filesystem` from
   `roster_lock_core::pieces` instead (turn off the `piece-store-sqlite`
   feature).

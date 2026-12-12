@@ -4,7 +4,7 @@
 //!
 //! Reads one JSON object on stdin:
 //!   { relayUrl, roomId, privateKey, playerSelections, lock, gameControlled?,
-//!     piecesFolder, bundledFolders? }
+//!     piecesFolder, bundledFolders?, staleClaimSeconds? }
 //! Prints `{"ok":true,"finalSelection":...,"downloadResults":...}` or
 //! `{"ok":false,"error":"..."}` on stdout; room events go to stderr.
 
@@ -44,7 +44,15 @@ fn run() -> Result<Value, Error> {
         .filter_map(Value::as_str)
         .map(std::path::Path::new)
         .collect();
-    let store = open_piece_store(std::path::Path::new(&text("piecesFolder")?), &bundled)?;
+    let stale = input["staleClaimSeconds"]
+        .as_f64()
+        .map(std::time::Duration::from_secs_f64)
+        .unwrap_or(roster_lock::sqlite_index::DEFAULT_STALE_AFTER);
+    let store = open_piece_store(
+        std::path::Path::new(&text("piecesFolder")?),
+        &bundled,
+        stale,
+    )?;
     let result = run_room(
         &request,
         default_script_runners(),

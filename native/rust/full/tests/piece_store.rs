@@ -195,7 +195,7 @@ fn archive(id: &str) -> Vec<u8> {
 }
 
 fn store(dir: &Path, bundled: &[&Path]) -> LocalPieceStore {
-    open_piece_store(dir, bundled).unwrap()
+    open_piece_store(dir, bundled, roster_lock::sqlite_index::DEFAULT_STALE_AFTER).unwrap()
 }
 
 fn ensure(store: &mut LocalPieceStore, lock: &Value) -> (Result<Value, String>, Vec<Value>) {

@@ -316,11 +316,9 @@ pub trait PieceIndex: Send + Sync {
     /// The folder of the complete piece, if there is one.
     fn lookup(&self, key: &PieceKey) -> Result<Option<String>, Error>;
     /// Complete, or claimed for this index to download. Blocks while another
-    /// live claimant is downloading the piece.
+    /// live claimant is downloading the piece. While this index holds a
+    /// claim it keeps it alive on its own, however long the download takes.
     fn claim(&self, key: &PieceKey) -> Result<Claim, Error>;
-    /// Called often while a claimed download runs, so other claimants know
-    /// it's alive. Implementations throttle their writes.
-    fn keep_alive(&self, key: &PieceKey);
     /// Marks a claimed piece complete. Fails if the claim was lost (taken
     /// over as stale), in which case the download must not be used.
     fn complete(&self, key: &PieceKey, source: &str) -> Result<(), Error>;
@@ -496,7 +494,6 @@ impl LocalPieceStore {
                 let (decompressors, archive) = self.downloads.processors_for(&fetched.pathname)?;
                 let total = fetched.total_bytes;
                 let mut on_read = |read: u64| {
-                    self.index.keep_alive(&key);
                     let progress = total
                         .filter(|t| *t > 0)
                         .map(|t| (read as f64 / t as f64).min(1.0))
@@ -521,7 +518,6 @@ impl LocalPieceStore {
                     }
                     Ok(())
                 })?;
-                self.index.keep_alive(&key);
                 report(
                     json!({ "type": "download-validation", "pieceType": piece_type, "pieceVersions": versions }),
                 );

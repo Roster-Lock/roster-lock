@@ -59,7 +59,12 @@ function asJson(value: unknown): JsonValue {
   return value === undefined ? null : JSON.parse(JSON.stringify(value));
 }
 
-type Handlers = { [Op in AdapterOpName]: (input: AdapterOps[Op]["input"]) => Promise<AdapterOps[Op]["output"]> };
+// The room ops drive a machine's protocol state machine without sockets -
+// something only native implementations expose. The match-agent's room is
+// covered by its own relay-protocol tests against real relays, so the TS
+// adapter leaves them out and the suite skips those checks.
+type RoomOp = "roomOpen" | "roomFrame" | "roomTick";
+type Handlers = { [Op in Exclude<AdapterOpName, RoomOp>]: (input: AdapterOps[Op]["input"]) => Promise<AdapterOps[Op]["output"]> };
 
 export const TS_IMPLEMENTATION: Handlers = {
   async hello(){

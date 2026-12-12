@@ -5,6 +5,7 @@ import { SIGNATURE_ASYMMETRIC, ENCRYPT_SYMMETRIC, canonicalJSONStringify, hexToU
 import { AdapterClient, AdapterCommand, OpResult } from "./adapter-client.js";
 import { AdapterOpName, AdapterOps, ADAPTER_PROTOCOL_VERSION } from "./adapter-protocol.js";
 import { TS_IMPLEMENTATION, errorMessage } from "./ts-implementation.js";
+import { registerRoomChecks } from "./room-checks.js";
 import {
   JSON_VALUES, PIECE_FILE_SETS, SELECTION_CASES, PRNG_CASES, SCRIPT_CASES, SCRIPT_RANDOM_SEEDS,
   VALIDATION_PURPOSE, scriptConfig,
@@ -54,7 +55,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
     async function reference<Op extends AdapterOpName>(op: Op, input: AdapterOps[Op]["input"]): Promise<OpResult<AdapterOps[Op]["output"]>> {
       try {
-        const handler = TS_IMPLEMENTATION[op] as (input: AdapterOps[Op]["input"]) => Promise<AdapterOps[Op]["output"]>;
+        const handler = (TS_IMPLEMENTATION as Partial<Record<AdapterOpName, unknown>>)[op] as (input: AdapterOps[Op]["input"]) => Promise<AdapterOps[Op]["output"]>;
         return { ok: true, output: await handler(input) };
       }catch(e){
         return { ok: false, error: errorMessage(e) };
@@ -192,6 +193,11 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
           });
         }, 30_000);
       }
+    });
+
+    registerRoomChecks({ describe, it, expect }, {
+      client: () => client,
+      supports: (op) => hello.ops.includes(op),
     });
 
     describe("runSelection (protocol 7)", () => {

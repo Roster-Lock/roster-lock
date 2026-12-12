@@ -84,12 +84,40 @@ export type AdapterOps = {
     output: JsonValue,
   },
 
+  // Protocol 4-6: a machine in a room, driven by the suite acting as the
+  // relay. One session per room; the adapter runs the machine's jobs
+  // immediately (selection with its script runner; downloads complete with no
+  // pieces - the piece store isn't part of these checks).
+  roomOpen: {
+    input: {
+      session: string,
+      machines: Array<{ publicKey: string, playerCount: number }>,
+      ownPublicKey: string,
+      playerSelections: Record<string, UserSelection>,
+      config: RosterLockV1Config,
+      gameControlled: GameControlledSelections,
+      nowMs: number,
+    },
+    output: RoomStep,
+  },
+  roomFrame: { input: { session: string, frame: string, nowMs: number }, output: RoomStep },
+  roomTick: { input: { session: string, nowMs: number }, output: RoomStep },
+
   // Protocol 7
   runSelection: {
     input: { config: RosterLockV1Config, gameControlled: GameControlledSelections, userInputs: UserInputs },
     output: FinalSelection,
   },
 };
+
+// What the machine did in response: frames for the relay (JSON text, in
+// order) and events for the game.
+export type RoomStep = { outgoing: Array<string>, events: Array<RoomEventOut> };
+export type RoomEventOut =
+  | { type: "phase", phase: string }
+  | { type: "peerDownload", update: JsonValue }
+  | { type: "completed", finalSelection: FinalSelection, downloadResults: JsonValue }
+  | { type: "failed", reason: string };
 
 export type AdapterOpName = keyof AdapterOps;
 

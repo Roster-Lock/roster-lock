@@ -1,13 +1,12 @@
 //! The piece store: makes every piece a final selection names present
 //! locally at the version the lock pins (room protocol section 6). All I/O
-//! goes through traits - a Filesystem rooted at the store's folder, and the
-//! download plugins - so this module stays free of it.
+//! goes through traits - a Filesystem rooted at the store's folder, a PieceIndex
+//! and the download plugins - so this module stays free of it.
 //!
-//! Layout: `<engine>/<pieceType>/<logic>-<media>/` holds a piece's files
-//! (version prefixes keep paths short); a `<same>.piece.json` record beside
-//! it marks it complete. Lookup order: the store, then bundled sources, then
-//! each of the piece's download sources in turn. A download lands in a
-//! `.partial` folder and is only moved into place once its version checks out.
+//! Layout: `<engine>/<pieceType>/<folder>/` per piece, the folder names kept
+//! by a PieceIndex (roster-lock's is SQLite) so paths stay short however
+//! long the version hashes are. Lookup order: the store, then bundled pieces
+//! folders, then each of the piece's download sources in turn.
 
 use crate::piece_version::{self, Classification, PieceFile};
 use crate::Error;
@@ -42,7 +41,6 @@ pub trait Filesystem: Send + Sync {
     fn create_dir_all(&self, path: &str) -> io::Result<()>;
     /// Succeeds if `path` doesn't exist.
     fn remove_dir_all(&self, path: &str) -> io::Result<()>;
-    fn rename(&self, from: &str, to: &str) -> io::Result<()>;
     /// Creates parent folders as needed.
     fn write_file(&self, path: &str, contents: &mut dyn Read) -> io::Result<u64>;
     fn read_file(&self, path: &str) -> io::Result<Vec<u8>>;
@@ -282,12 +280,76 @@ impl Read for Counting<'_> {
     }
 }
 
+// ---------------------------------------------------------------- the index
+
+/// Which piece a pieces folder entry is: the full version hashes, never
+/// shortened.
+#[derive(Debug, Clone, Copy)]
+pub struct PieceKey<'a> {
+    pub engine: &'a str,
+    pub piece_type: &'a str,
+    pub logic: &'a str,
+    pub media: &'a str,
+}
+
+/// What `PieceIndex::claim` found.
+#[derive(Debug, PartialEq)]
+pub enum Claim {
+    /// The piece is complete in this folder.
+    Complete(String),
+    /// This index now owns the piece's download, into this fresh folder.
+    /// `abandoned` is a folder a crashed claimant left half-written.
+    Claimed {
+        folder: String,
+        abandoned: Option<String>,
+    },
+}
+
+/// The record of a pieces folder: which pieces it holds and in which
+/// folders, and which are mid-download. Folder names are single path
+/// segments; the store puts them under `<engine>/<pieceType>/`.
+///
+/// One index instance is one claimant. Several processes (several running
+/// copies of a game) can share a pieces folder when their indexes coordinate
+/// through it, as roster-lock's SQLite index does.
+pub trait PieceIndex: Send + Sync {
+    /// The folder of the complete piece, if there is one.
+    fn lookup(&self, key: &PieceKey) -> Result<Option<String>, Error>;
+    /// Complete, or claimed for this index to download. Blocks while another
+    /// live claimant is downloading the piece.
+    fn claim(&self, key: &PieceKey) -> Result<Claim, Error>;
+    /// Called often while a claimed download runs, so other claimants know
+    /// it's alive. Implementations throttle their writes.
+    fn keep_alive(&self, key: &PieceKey);
+    /// Marks a claimed piece complete. Fails if the claim was lost (taken
+    /// over as stale), in which case the download must not be used.
+    fn complete(&self, key: &PieceKey, source: &str) -> Result<(), Error>;
+    /// Gives up a claim: every source failed.
+    fn release(&self, key: &PieceKey);
+    /// Forgets a complete piece whose folder is gone.
+    fn forget(&self, key: &PieceKey, folder: &str);
+}
+
+/// A read-only pieces folder - e.g. pieces shipped with the game. It's a
+/// copy of a store's folder: its files and its index.
+pub struct BundledPieces {
+    pub fs: Box<dyn Filesystem>,
+    pub index: Box<dyn PieceIndex>,
+}
+
+// ---------------------------------------------------------------- the store
+
+/// Pieces in a folder: `<engine>/<pieceType>/<folder>/` per piece, with a
+/// PieceIndex recording which folder is which. Lookup order: the store,
+/// then bundled folders, then each of the piece's download sources in turn.
+/// A download is written into a folder only this claimant uses and is
+/// marked complete once its version checks out, so a complete folder is
+/// never rewritten while a game might be reading it.
 pub struct LocalPieceStore {
     pub fs: Box<dyn Filesystem>,
+    pub index: Box<dyn PieceIndex>,
     pub downloads: DownloadPlugins,
-    /// Read-only folders with the same layout - e.g. pieces shipped with the
-    /// game. A piece found there is used in place once its version checks out.
-    pub bundled: Vec<Box<dyn Filesystem>>,
+    pub bundled: Vec<BundledPieces>,
     verified_bundled: Mutex<HashSet<(usize, String)>>,
 }
 
@@ -299,33 +361,27 @@ struct Located {
 impl LocalPieceStore {
     pub fn new(
         fs: Box<dyn Filesystem>,
+        index: Box<dyn PieceIndex>,
         downloads: DownloadPlugins,
-        bundled: Vec<Box<dyn Filesystem>>,
+        bundled: Vec<BundledPieces>,
     ) -> Self {
         LocalPieceStore {
             fs,
+            index,
             downloads,
             bundled,
             verified_bundled: Mutex::new(HashSet::new()),
         }
     }
 
-    fn piece_dir(engine: &str, piece_type: &str, logic: &str, media: &str) -> String {
-        let short = |hash: &str| hash.chars().take(24).collect::<String>();
+    /// Where a piece's folder lives, relative to a pieces folder.
+    pub fn piece_dir(key: &PieceKey, folder: &str) -> String {
         format!(
-            "{}/{}/{}-{}",
-            safe_segment(engine),
-            safe_segment(piece_type),
-            safe_segment(&short(logic)),
-            safe_segment(&short(media))
+            "{}/{}/{}",
+            safe_segment(key.engine),
+            safe_segment(key.piece_type),
+            safe_segment(folder)
         )
-    }
-
-    fn record_matches(fs: &dyn Filesystem, dir: &str, logic: &str, media: &str) -> bool {
-        fs.read_file(&format!("{dir}.piece.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .is_some_and(|record| record["logic"] == logic && record["media"] == media)
     }
 
     fn ensure_piece(
@@ -335,40 +391,59 @@ impl LocalPieceStore {
         piece: &Value,
         report: &mut dyn FnMut(Value),
     ) -> Result<Located, Error> {
-        let engine = lock["engine"]["name"].as_str().unwrap_or("engine");
         let definition = &lock["engine"]["pieceDefinitions"][piece_type];
-        let (logic, media) = (
-            piece["version"]["logic"].as_str().unwrap_or_default(),
-            piece["version"]["media"].as_str().unwrap_or_default(),
-        );
-        let versions = json!({ "logic": logic, "media": media });
-        let dir = Self::piece_dir(engine, piece_type, logic, media);
+        let key = PieceKey {
+            engine: lock["engine"]["name"].as_str().unwrap_or("engine"),
+            piece_type,
+            logic: piece["version"]["logic"].as_str().unwrap_or_default(),
+            media: piece["version"]["media"].as_str().unwrap_or_default(),
+        };
+        let versions = json!({ "logic": key.logic, "media": key.media });
+        let indexed = |folder: String| -> Option<Located> {
+            let dir = Self::piece_dir(&key, &folder);
+            if self.fs.exists(&dir) {
+                Some(Located {
+                    folder: dir,
+                    origin: "indexed",
+                })
+            } else {
+                self.index.forget(&key, &folder);
+                None
+            }
+        };
 
-        if self.fs.exists(&dir) && Self::record_matches(self.fs.as_ref(), &dir, logic, media) {
-            return Ok(Located {
-                folder: dir,
-                origin: "indexed",
-            });
+        if let Some(found) = self.index.lookup(&key)?.and_then(indexed) {
+            return Ok(found);
         }
 
-        for (index, bundled) in self.bundled.iter().enumerate() {
-            if !bundled.exists(&dir) {
+        for (number, bundled) in self.bundled.iter().enumerate() {
+            let Some(folder) = bundled.index.lookup(&key).ok().flatten() else {
+                continue;
+            };
+            let dir = Self::piece_dir(&key, &folder);
+            if !bundled.fs.exists(&dir) {
                 continue;
             }
-            let key = (index, dir.clone());
+            let verified = (number, dir.clone());
             let known = self
                 .verified_bundled
                 .lock()
-                .map(|v| v.contains(&key))
+                .map(|v| v.contains(&verified))
                 .unwrap_or(false);
             let good = known
-                || folder_version(bundled.as_ref(), &dir, definition, &piece["pathVariables"])
-                    .is_ok_and(|v| v.logic == logic && v.media == media);
+                || folder_version(
+                    bundled.fs.as_ref(),
+                    &dir,
+                    definition,
+                    &piece["pathVariables"],
+                )
+                .is_ok_and(|v| v.logic == key.logic && v.media == key.media);
             if good {
-                if let Ok(mut verified) = self.verified_bundled.lock() {
-                    verified.insert(key);
+                if let Ok(mut set) = self.verified_bundled.lock() {
+                    set.insert(verified);
                 }
                 let folder = bundled
+                    .fs
                     .native_path(&dir)
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or(dir);
@@ -379,7 +454,28 @@ impl LocalPieceStore {
             }
         }
 
-        let partial = format!("{dir}.partial");
+        // Claim the download. Another process may finish it while we wait;
+        // a complete folder that's since vanished is forgotten and claimed
+        // again (once - twice would mean something keeps deleting it).
+        let mut claim = self.index.claim(&key)?;
+        if let Claim::Complete(folder) = claim {
+            if let Some(found) = indexed(folder) {
+                return Ok(found);
+            }
+            claim = self.index.claim(&key)?;
+        }
+        let (folder, abandoned) = match claim {
+            Claim::Claimed { folder, abandoned } => (folder, abandoned),
+            Claim::Complete(folder) => {
+                return indexed(folder)
+                    .ok_or_else(|| Error::new("the piece's folder keeps disappearing"))
+            }
+        };
+        if let Some(abandoned) = abandoned {
+            let _ = self.fs.remove_dir_all(&Self::piece_dir(&key, &abandoned));
+        }
+        let dir = Self::piece_dir(&key, &folder);
+
         for source in piece["downloadSources"]
             .as_array()
             .into_iter()
@@ -388,8 +484,8 @@ impl LocalPieceStore {
         {
             let attempt = (|| -> Result<(), Error> {
                 let io = |e: io::Error| Error::new(e.to_string());
-                self.fs.remove_dir_all(&partial).map_err(io)?;
-                self.fs.create_dir_all(&partial).map_err(io)?;
+                self.fs.remove_dir_all(&dir).map_err(io)?;
+                self.fs.create_dir_all(&dir).map_err(io)?;
                 let protocol = self
                     .downloads
                     .protocols
@@ -400,6 +496,7 @@ impl LocalPieceStore {
                 let (decompressors, archive) = self.downloads.processors_for(&fetched.pathname)?;
                 let total = fetched.total_bytes;
                 let mut on_read = |read: u64| {
+                    self.index.keep_alive(&key);
                     let progress = total
                         .filter(|t| *t > 0)
                         .map(|t| (read as f64 / t as f64).min(1.0))
@@ -419,33 +516,21 @@ impl LocalPieceStore {
                 archive.extract(stream, &mut |path, contents| {
                     if let Some(safe) = safe_archive_path(path)? {
                         self.fs
-                            .write_file(&format!("{partial}/{safe}"), contents)
+                            .write_file(&format!("{dir}/{safe}"), contents)
                             .map_err(|e| Error::new(e.to_string()))?;
                     }
                     Ok(())
                 })?;
+                self.index.keep_alive(&key);
                 report(
                     json!({ "type": "download-validation", "pieceType": piece_type, "pieceVersions": versions }),
                 );
-                let got = folder_version(
-                    self.fs.as_ref(),
-                    &partial,
-                    definition,
-                    &piece["pathVariables"],
-                )?;
-                if got.logic != logic || got.media != media {
+                let got =
+                    folder_version(self.fs.as_ref(), &dir, definition, &piece["pathVariables"])?;
+                if got.logic != key.logic || got.media != key.media {
                     return Err(Error::new("Version Mismatch"));
                 }
-                self.fs.remove_dir_all(&dir).map_err(io)?;
-                self.fs.rename(&partial, &dir).map_err(io)?;
-                let record = json!({ "pieceType": piece_type, "pieceId": piece["id"], "logic": logic, "media": media, "source": source });
-                self.fs
-                    .write_file(
-                        &format!("{dir}.piece.json"),
-                        &mut record.to_string().as_bytes(),
-                    )
-                    .map_err(io)?;
-                Ok(())
+                self.index.complete(&key, source)
             })();
             match attempt {
                 Ok(()) => {
@@ -455,13 +540,14 @@ impl LocalPieceStore {
                     })
                 }
                 Err(error) => {
-                    let _ = self.fs.remove_dir_all(&partial);
                     report(
                         json!({ "type": "download-failure", "pieceType": piece_type, "pieceVersions": versions, "error": error.to_string() }),
                     );
                 }
             }
         }
+        let _ = self.fs.remove_dir_all(&dir);
+        self.index.release(&key);
         Err(Error::new(format!(
             "Failed To Download {piece_type} {}",
             piece["id"].as_str().unwrap_or_default()

@@ -21,10 +21,11 @@
   "scripts": {
     "test": "vitest run",
     "build": "rimraf ./dist && tsc",
-    "prepare": "pnpm run build"
+    "prepare": "pnpm run build",
+    "sync-runner": "node scripts/sync-runner.mjs"
   },
   "dependencies": {
-    "wasmoon": "^1.16.0"
+    "wasmoon": "1.16.0"
   },
   "devDependencies": {
     "@roster-lock/types": "workspace:*",

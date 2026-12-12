@@ -402,7 +402,7 @@ importers:
   core/match-agent:
     dependencies:
       '@roster-lock/plugin-runtime':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../plugin-runtime
       '@roster-lock/shared':
         specifier: workspace:*
@@ -1852,7 +1852,7 @@ importers:
   plugins/untrusted/script/lua:
     dependencies:
       wasmoon:
-        specifier: ^1.16.0
+        specifier: 1.16.0
         version: 1.16.0
     devDependencies:
       '@roster-lock/types':

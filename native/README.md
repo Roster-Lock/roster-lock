@@ -9,7 +9,7 @@ that join relay rooms themselves instead of going through a match-agent.
 
 | Language | Folder | Status |
 |---|---|---|
-| Rust | [`rust/`](rust/) | passes every conformance check (deterministic and room protocol) and completes rooms on a live relay (`relay_client::run_room`). Next: the piece store, download plugins, C ABI |
+| Rust | [`rust/`](rust/) | passes every conformance check (deterministic and room protocol) and completes rooms on a live relay (`relay_client::run_room`), downloading and verifying the final selection's pieces into a local piece store. Next: C ABI |
 
 ## Requirements for every implementation
 
@@ -42,14 +42,30 @@ pnpm test            # runs the TS adapter, plus each native adapter whose toolc
 
 ```
 rust/
-  core/      roster-lock-core: all logic, no I/O
+  core/      roster-lock-core: all logic, no I/O; pieces::LocalPieceStore
+             works through Filesystem and download-plugin traits
   plugins/   roster-lock-plugins: laid out like the TypeScript plugins/ tree,
              one cargo feature per plugin (nothing on by default)
     src/untrusted/script/lua     feature untrusted-script-lua
     src/untrusted/config/json    feature untrusted-config-json
-    src/download/...             (protocols, compressions, archives: next)
-  full/      roster-lock: bundled I/O - relay_client::run_room (feature
+    src/download/protocol/http   feature download-protocol-http (https, http://localhost)
+    src/download/compression/gzip  feature download-compression-gzip
+    src/download/archive/tar     feature download-archive-tar
+    src/download/archive/zip     feature download-archive-zip
+  full/      roster-lock: bundled I/O - filesystem::StdFilesystem,
+             default_download_plugins(), relay_client::run_room (feature
              relay-client: WebSocket, worker threads) - and forwards the
              plugin features, so a game picks plugins at build time, e.g.
              roster-lock = { default-features = false, features = ["untrusted-script-lua"] }
 ```
+
+## The Rust piece store
+
+`LocalPieceStore` keeps pieces in a folder, no database:
+`<engine>/<pieceType>/<logic[..24]>-<media[..24]>/` holds a piece's files, and a
+sibling `<dir>.piece.json` marks it complete. A download is extracted into
+`<dir>.partial/`, its version checked against the lock, then renamed into place.
+Lookup order is store, then bundled folders (same layout, read-only, verified
+once per run), then each download source in turn. Processors come from the
+downloaded file's name (`piece.tar.gz` is gunzipped, then untarred), and
+archive entries that are absolute or climb out with `..` fail the download.

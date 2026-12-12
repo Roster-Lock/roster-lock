@@ -21,19 +21,7 @@ use tungstenite::{Message, WebSocket};
 /// How long one socket read waits before the loop does its other work.
 const READ_TIMEOUT: Duration = Duration::from_millis(20);
 
-/// Where pieces come from. The client calls it on a worker thread when the
-/// room reaches its download step.
-pub trait PieceStore: Send {
-    /// Make every piece in `final_selection` present locally at the version
-    /// the lock names, reporting progress (RosterLockDownloadUpdates, without
-    /// publicKey) through `report`. Returns the DownloadResultsMap.
-    fn ensure_pieces(
-        &mut self,
-        lock: &Value,
-        final_selection: &Value,
-        report: &mut dyn FnMut(Value),
-    ) -> Result<Value, Error>;
-}
+pub use roster_lock_core::pieces::PieceStore;
 
 /// Makes a fresh script runner for each selection job.
 pub type ScriptRunners = Arc<dyn Fn() -> Box<dyn ScriptRunner> + Send + Sync>;

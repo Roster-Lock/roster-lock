@@ -20,12 +20,24 @@ ureq = { version = "3", optional = true }
 # name in roster-lock-plugins. A game that wants only Lua scripts:
 #   roster-lock = { version = "...", default-features = false, features = ["untrusted-script-lua"] }
 [features]
-default = ["relay-client", "untrusted-script-lua", "untrusted-config-json"]
+default = [
+    "relay-client",
+    "untrusted-script-lua",
+    "untrusted-config-json",
+    "download-protocol-http",
+    "download-compression-gzip",
+    "download-archive-tar",
+    "download-archive-zip",
+]
 # The bundled WebSocket room client (relay_client::run_room). A game with its
 # own networking turns this off and drives roster_lock_core::room::Room.
 relay-client = ["dep:tungstenite", "dep:ureq"]
 untrusted-script-lua = ["roster-lock-plugins/untrusted-script-lua"]
 untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
+download-protocol-http = ["roster-lock-plugins/download-protocol-http"]
+download-compression-gzip = ["roster-lock-plugins/download-compression-gzip"]
+download-archive-tar = ["roster-lock-plugins/download-archive-tar"]
+download-archive-zip = ["roster-lock-plugins/download-archive-zip"]
 
 [[bin]]
 name = "roster-lock-conformance-adapter"
@@ -37,4 +49,17 @@ required-features = ["untrusted-script-lua", "untrusted-config-json"]
 [[bin]]
 name = "roster-lock-room"
 path = "src/bin/roster-lock-room.rs"
-required-features = ["relay-client", "untrusted-script-lua", "untrusted-config-json"]
+required-features = [
+    "relay-client",
+    "untrusted-script-lua",
+    "untrusted-config-json",
+    "download-protocol-http",
+    "download-compression-gzip",
+    "download-archive-tar",
+]
+
+[dev-dependencies]
+tar = "0.4"
+flate2 = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tempfile = "3"

@@ -6,7 +6,10 @@
 //! |---|---|
 //! | `untrusted-script-lua` | [`untrusted::script::lua`] - Lua selection scripts |
 //! | `untrusted-config-json` | [`untrusted::config::json`] - `.json` configs scripts can `require` |
-//!
-//! Download protocols, compressions and archives (`download::*`) come next.
+//! | `download-protocol-http` | [`download::protocol::http`] - `https://` (and `http://localhost`) |
+//! | `download-compression-gzip` | [`download::compression::gzip`] - `.gz` |
+//! | `download-archive-tar` | [`download::archive::tar`] - `.tar` |
+//! | `download-archive-zip` | [`download::archive::zip`] - `.zip` |
 
+pub mod download;
 pub mod untrusted;

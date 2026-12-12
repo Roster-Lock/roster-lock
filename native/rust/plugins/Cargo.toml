@@ -11,9 +11,17 @@ publish.workspace = true
 roster-lock-core.workspace = true
 serde_json.workspace = true
 mlua = { version = "0.12", optional = true, features = ["lua54", "vendored"] }
+ureq = { version = "3", optional = true }
+flate2 = { version = "1", optional = true }
+tar = { version = "0.4", optional = true, default-features = false }
+zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
 
 # One feature per plugin, named after its place in src/ (and the TS plugins
 # tree), so a game builds in only what it needs. Nothing is on by default.
 [features]
 untrusted-script-lua = ["dep:mlua"]
 untrusted-config-json = []
+download-protocol-http = ["dep:ureq"]
+download-compression-gzip = ["dep:flate2"]
+download-archive-tar = ["dep:tar"]
+download-archive-zip = ["dep:zip"]

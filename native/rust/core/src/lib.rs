@@ -8,6 +8,7 @@ pub mod bridge;
 pub mod canonical_json;
 pub mod crypto;
 pub mod piece_version;
+pub mod pieces;
 pub mod prng;
 pub mod relay;
 pub mod room;

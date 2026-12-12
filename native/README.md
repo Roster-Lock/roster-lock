@@ -9,7 +9,7 @@ that join relay rooms themselves instead of going through a match-agent.
 
 | Language | Folder | Status |
 |---|---|---|
-| Rust | [`rust/`](rust/) | in progress: canonical JSON, crypto, piece versions, script PRNG |
+| Rust | [`rust/`](rust/) | passes every deterministic conformance check (canonical JSON, crypto, piece versions, script RNG, Lua scripts, `runSelection`). Next: the room state machine, piece store, plugins, C ABI |
 
 ## Requirements for every implementation
 
@@ -22,8 +22,9 @@ that join relay rooms themselves instead of going through a match-agent.
   compares the answers with the TypeScript reference. An implementation is
   only as done as the checks it passes; checks for ops an adapter doesn't
   implement yet are skipped.
-- **Shared assets** that must be byte-identical across languages (the Lua
-  prelude and JSON codec, WebAssembly script runners) will live in `shared/`.
+- **Shared assets** that must be byte-identical across languages live in
+  [`shared/`](shared/): the Lua 5.4 WebAssembly build and `runner.lua` every
+  host runs scripts with ([shared/lua/README.md](shared/lua/README.md)).
 
 ## Running the conformance suite against an implementation
 

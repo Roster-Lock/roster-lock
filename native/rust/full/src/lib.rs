@@ -12,6 +12,22 @@ pub mod relay_client;
 #[cfg(feature = "piece-store-sqlite")]
 pub mod sqlite_index;
 
+/// Makes a fresh script runner for each selection job.
+pub type ScriptRunners =
+    std::sync::Arc<dyn Fn() -> Box<dyn roster_lock_core::selection::ScriptRunner> + Send + Sync>;
+
+/// The script runners this build includes: Lua, with JSON configs.
+#[cfg(all(feature = "untrusted-script-lua", feature = "untrusted-config-json"))]
+pub fn default_script_runners() -> ScriptRunners {
+    use roster_lock_plugins::untrusted::config::json::JsonConfig;
+    use roster_lock_plugins::untrusted::script::lua::LuaScriptRunner;
+    std::sync::Arc::new(|| {
+        Box::new(LuaScriptRunner {
+            config_parsers: vec![Box::new(JsonConfig)],
+        })
+    })
+}
+
 /// The download plugins this build includes.
 pub fn default_download_plugins() -> roster_lock_core::pieces::DownloadPlugins {
     #[allow(unused_mut)]

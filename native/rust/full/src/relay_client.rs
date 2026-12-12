@@ -9,10 +9,11 @@
 use roster_lock_core::crypto;
 use roster_lock_core::relay;
 use roster_lock_core::room::{Job, Room, RoomEvent, RoomSecrets, RoomSetup};
-use roster_lock_core::selection::{run_selection, ScriptRunner};
+use roster_lock_core::selection::run_selection;
 use roster_lock_core::Error;
 use serde_json::Value;
 use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tungstenite::stream::MaybeTlsStream;
@@ -23,20 +24,9 @@ const READ_TIMEOUT: Duration = Duration::from_millis(20);
 
 pub use roster_lock_core::pieces::PieceStore;
 
-/// Makes a fresh script runner for each selection job.
-pub type ScriptRunners = Arc<dyn Fn() -> Box<dyn ScriptRunner> + Send + Sync>;
-
-/// The script runners this build includes: Lua, with JSON configs.
 #[cfg(all(feature = "untrusted-script-lua", feature = "untrusted-config-json"))]
-pub fn default_script_runners() -> ScriptRunners {
-    use roster_lock_plugins::untrusted::config::json::JsonConfig;
-    use roster_lock_plugins::untrusted::script::lua::LuaScriptRunner;
-    Arc::new(|| {
-        Box::new(LuaScriptRunner {
-            config_parsers: vec![Box::new(JsonConfig)],
-        })
-    })
-}
+pub use crate::default_script_runners;
+pub use crate::ScriptRunners;
 
 pub struct RoomRequest {
     /// `http(s)://` base URL of the relay.
@@ -92,7 +82,20 @@ pub fn run_room(
     request: &RoomRequest,
     scripts: ScriptRunners,
     pieces: Arc<Mutex<dyn PieceStore>>,
+    on_event: impl FnMut(&RoomEvent),
+) -> Result<RoomResult, Error> {
+    run_room_until(request, scripts, pieces, on_event, &AtomicBool::new(false))
+}
+
+/// run_room, giving up as soon as `cancelled` is set: the socket closes
+/// (failing the room for every machine) and this returns "cancelled".
+/// Running jobs finish on their own threads and are dropped.
+pub fn run_room_until(
+    request: &RoomRequest,
+    scripts: ScriptRunners,
+    pieces: Arc<Mutex<dyn PieceStore>>,
     mut on_event: impl FnMut(&RoomEvent),
+    cancelled: &AtomicBool,
 ) -> Result<RoomResult, Error> {
     let started = now_ms();
     let query = relay::auth_query(&request.room_id, &request.private_key_hex, started as i64)?;
@@ -133,6 +136,11 @@ pub fn run_room(
 
     let (to_loop, from_workers) = mpsc::channel::<WorkerMessage>();
     loop {
+        if cancelled.load(Ordering::SeqCst) {
+            let _ = socket.close(None);
+            let _ = socket.flush();
+            return Err(Error::new("cancelled"));
+        }
         match socket.read() {
             Ok(Message::Text(text)) => room.handle_frame(text.as_str(), now_ms())?,
             Ok(Message::Close(frame)) => {

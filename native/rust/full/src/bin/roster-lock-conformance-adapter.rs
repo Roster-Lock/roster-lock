@@ -4,11 +4,13 @@
 //! encodes - any logic here would be testing the adapter, not the library.
 
 use base64::Engine;
+use roster_lock::core::room::{Job, Room, RoomEvent, RoomMachine, RoomSecrets, RoomSetup};
 use roster_lock::core::Error;
-use roster_lock::core::{canonical_json, crypto, piece_version, prng};
+use roster_lock::core::{canonical_json, crypto, piece_version, prng, selection};
 use roster_lock::plugins::untrusted::config::json::JsonConfig;
 use roster_lock::plugins::untrusted::script::lua::LuaScriptRunner;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 
 const ADAPTER_PROTOCOL_VERSION: u64 = 1;
@@ -25,7 +27,74 @@ const OPS: &[&str] = &[
     "prng",
     "runScript",
     "runSelection",
+    "roomOpen",
+    "roomFrame",
+    "roomTick",
 ];
+
+type Sessions = HashMap<String, Room>;
+
+fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut bytes = [0u8; N];
+    getrandom::getrandom(&mut bytes).expect("the OS random number generator failed");
+    bytes
+}
+
+fn session<'a>(sessions: &'a mut Sessions, input: &Value) -> Result<&'a mut Room, Error> {
+    let name = str_field(input, "session")?;
+    sessions
+        .get_mut(name)
+        .ok_or_else(|| Error::new(format!("no room session {name}")))
+}
+
+/// Runs whatever jobs the room asked for, right away, then reports what the
+/// room sent and announced. Downloads complete with no pieces: the piece
+/// store isn't part of these checks.
+fn room_step(room: &mut Room, now_ms: u64) -> Result<Value, Error> {
+    loop {
+        let jobs = room.jobs();
+        if jobs.is_empty() {
+            break;
+        }
+        for job in jobs {
+            match job {
+                Job::RunSelection {
+                    id,
+                    lock,
+                    game_controlled,
+                    user_inputs,
+                } => {
+                    let mut runner = LuaScriptRunner {
+                        config_parsers: vec![Box::new(JsonConfig)],
+                    };
+                    let result = selection::run_selection(
+                        &lock,
+                        &game_controlled,
+                        &user_inputs,
+                        &mut runner,
+                    );
+                    room.complete_selection(id, result)?;
+                }
+                Job::EnsurePieces { id, .. } => {
+                    room.complete_download(id, Ok(json!({})), now_ms)?
+                }
+            }
+        }
+    }
+    let events: Vec<Value> = room
+        .events()
+        .into_iter()
+        .map(|event| match event {
+            RoomEvent::Phase(phase) => json!({ "type": "phase", "phase": phase.name() }),
+            RoomEvent::PeerDownload(update) => json!({ "type": "peerDownload", "update": update }),
+            RoomEvent::Completed { final_selection, download_results } => json!({
+                "type": "completed", "finalSelection": final_selection, "downloadResults": download_results,
+            }),
+            RoomEvent::Failed(reason) => json!({ "type": "failed", "reason": reason }),
+        })
+        .collect();
+    Ok(json!({ "outgoing": room.outgoing(), "events": events }))
+}
 
 fn field<'a>(input: &'a Value, name: &str) -> Result<&'a Value, Error> {
     input
@@ -79,8 +148,50 @@ fn purpose_of(purpose: &Value) -> Result<prng::ScriptPurpose<'_>, Error> {
     }
 }
 
-fn handle(op: &str, input: &Value) -> Result<Value, Error> {
+fn handle(op: &str, input: &Value, sessions: &mut Sessions) -> Result<Value, Error> {
     match op {
+        "roomOpen" => {
+            let machines = field(input, "machines")?
+                .as_array()
+                .ok_or_else(|| Error::new("\"machines\" must be an array"))?
+                .iter()
+                .map(|m| {
+                    Ok(RoomMachine {
+                        public_key: str_field(m, "publicKey")?.to_string(),
+                        player_count: int_field(m, "playerCount")? as usize,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            let now_ms = int_field(input, "nowMs")? as u64;
+            let mut room = Room::new(RoomSetup {
+                machines,
+                own_public_key: str_field(input, "ownPublicKey")?.to_string(),
+                player_selections: field(input, "playerSelections")?.clone(),
+                lock: field(input, "config")?.clone(),
+                game_controlled: input.get("gameControlled").cloned().unwrap_or(json!({})),
+                secrets: RoomSecrets {
+                    commit_key: random_bytes(),
+                    random_seed: random_bytes(),
+                    iv: random_bytes(),
+                },
+                now_ms,
+            })?;
+            let step = room_step(&mut room, now_ms)?;
+            sessions.insert(str_field(input, "session")?.to_string(), room);
+            Ok(step)
+        }
+        "roomFrame" => {
+            let now_ms = int_field(input, "nowMs")? as u64;
+            let room = session(sessions, input)?;
+            room.handle_frame(str_field(input, "frame")?, now_ms)?;
+            room_step(room, now_ms)
+        }
+        "roomTick" => {
+            let now_ms = int_field(input, "nowMs")? as u64;
+            let room = session(sessions, input)?;
+            room.tick(now_ms);
+            room_step(room, now_ms)
+        }
         "hello" => Ok(json!({
             "implementation": concat!("rust (roster-lock ", env!("CARGO_PKG_VERSION"), ")"),
             "protocolVersion": ADAPTER_PROTOCOL_VERSION,
@@ -210,6 +321,7 @@ fn id_from_raw(line: &str) -> Option<u64> {
 }
 
 fn main() {
+    let mut sessions = Sessions::new();
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
     // Lines end with "\n" only (U+2028 isn't a line break), which is how
@@ -223,7 +335,11 @@ fn main() {
             Ok(request) => {
                 let id = request.get("id").cloned().unwrap_or(Value::Null);
                 let op = request.get("op").and_then(Value::as_str).unwrap_or("");
-                match handle(op, request.get("input").unwrap_or(&Value::Null)) {
+                match handle(
+                    op,
+                    request.get("input").unwrap_or(&Value::Null),
+                    &mut sessions,
+                ) {
                     Ok(output) => json!({ "id": id, "ok": true, "output": output }),
                     Err(error) => json!({ "id": id, "ok": false, "error": error.to_string() }),
                 }

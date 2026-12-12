@@ -260,7 +260,7 @@ fn normalize_piece(value: &Value) -> Value {
 /// The strict SelectedPiece schema: exactly `id` and `required`, each
 /// required entry exactly `mandatory` and `selectable`.
 fn check_selected_piece(value: &Value) -> Result<(), Error> {
-    let invalid = || err("merge result doesn't match the SelectedPiece schema");
+    let invalid = || err("doesn't match the SelectedPiece schema");
     let piece = value.as_object().ok_or_else(invalid)?;
     if piece.len() != 2 || !piece.get("id").is_some_and(Value::is_string) {
         return Err(invalid());
@@ -283,6 +283,19 @@ fn check_selected_piece(value: &Value) -> Result<(), Error> {
             {
                 check_selected_piece(item)?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// A UserSelection: piece type to a list of SelectedPieces (strict schema).
+pub fn check_user_selection(value: &Value) -> Result<(), Error> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| err("a user selection must be an object"))?;
+    for list in map.values() {
+        for piece in as_array(list, "selection")? {
+            check_selected_piece(piece)?;
         }
     }
     Ok(())

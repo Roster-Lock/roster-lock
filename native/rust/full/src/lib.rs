@@ -1,6 +1,7 @@
-//! Roster Lock room client with bundled I/O. So far this re-exports
-//! `roster-lock-core` and holds the conformance adapter; the WebSocket,
-//! piece store, plugins and C ABI come next (docs/v2/rust-sdk.md).
+//! Roster Lock room client with bundled I/O: the filesystem, the SQLite
+//! piece index, the download plugins this build includes and the WebSocket
+//! room client, over roster-lock-core. The C ABI comes next
+//! (docs/v2/rust-sdk.md).
 
 pub use roster_lock_core as core;
 pub use roster_lock_plugins as plugins;
@@ -8,6 +9,8 @@ pub use roster_lock_plugins as plugins;
 pub mod filesystem;
 #[cfg(feature = "relay-client")]
 pub mod relay_client;
+#[cfg(feature = "piece-store-sqlite")]
+pub mod sqlite_index;
 
 /// The download plugins this build includes.
 pub fn default_download_plugins() -> roster_lock_core::pieces::DownloadPlugins {
@@ -30,6 +33,39 @@ pub fn default_download_plugins() -> roster_lock_core::pieces::DownloadPlugins {
         .archives
         .push(Box::new(roster_lock_plugins::download::archive::zip::Zip));
     plugins
+}
+
+/// A piece store in the pieces folder `folder` (created if needed), using
+/// the bundled pieces folders read-only, with this build's download plugins.
+/// Running games may share one pieces folder.
+#[cfg(feature = "piece-store-sqlite")]
+pub fn open_piece_store(
+    folder: &std::path::Path,
+    bundled_folders: &[&std::path::Path],
+) -> Result<roster_lock_core::pieces::LocalPieceStore, roster_lock_core::Error> {
+    use roster_lock_core::pieces::{BundledPieces, LocalPieceStore};
+    use roster_lock_core::Error;
+    let bundled = bundled_folders
+        .iter()
+        .map(|folder| {
+            Ok(BundledPieces {
+                fs: Box::new(
+                    filesystem::StdFilesystem::new(folder)
+                        .map_err(|e| Error::new(format!("{}: {e}", folder.display())))?,
+                ),
+                index: Box::new(sqlite_index::SqlitePieceIndex::open_read_only(folder)?),
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let index = sqlite_index::SqlitePieceIndex::open(folder)?;
+    let fs = filesystem::StdFilesystem::new(folder)
+        .map_err(|e| Error::new(format!("{}: {e}", folder.display())))?;
+    Ok(LocalPieceStore::new(
+        Box::new(fs),
+        Box::new(index),
+        default_download_plugins(),
+        bundled,
+    ))
 }
 
 /// A fresh random 12-byte AES-GCM IV from the OS.

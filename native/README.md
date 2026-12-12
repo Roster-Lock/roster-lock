@@ -43,7 +43,7 @@ pnpm test            # runs the TS adapter, plus each native adapter whose toolc
 ```
 rust/
   core/      roster-lock-core: all logic, no I/O; pieces::LocalPieceStore
-             works through Filesystem and download-plugin traits
+             works through Filesystem, PieceIndex and download-plugin traits
   plugins/   roster-lock-plugins: laid out like the TypeScript plugins/ tree,
              one cargo feature per plugin (nothing on by default)
     src/untrusted/script/lua     feature untrusted-script-lua
@@ -53,6 +53,7 @@ rust/
     src/download/archive/tar     feature download-archive-tar
     src/download/archive/zip     feature download-archive-zip
   full/      roster-lock: bundled I/O - filesystem::StdFilesystem,
+             sqlite_index (feature piece-store-sqlite), open_piece_store(),
              default_download_plugins(), relay_client::run_room (feature
              relay-client: WebSocket, worker threads) - and forwards the
              plugin features, so a game picks plugins at build time, e.g.
@@ -61,11 +62,24 @@ rust/
 
 ## The Rust piece store
 
-`LocalPieceStore` keeps pieces in a folder, no database:
-`<engine>/<pieceType>/<logic[..24]>-<media[..24]>/` holds a piece's files, and a
-sibling `<dir>.piece.json` marks it complete. A download is extracted into
-`<dir>.partial/`, its version checked against the lock, then renamed into place.
-Lookup order is store, then bundled folders (same layout, read-only, verified
-once per run), then each download source in turn. Processors come from the
-downloaded file's name (`piece.tar.gz` is gunzipped, then untarred), and
-archive entries that are absolute or climb out with `..` fail the download.
+A pieces folder holds `<engine>/<pieceType>/<ulid>/` per piece, plus
+`rosterlock.sqlite3.db` recording which folder holds which piece (keyed by the
+full version hashes, so path length doesn't depend on them) - the same shape
+as the TS match-agent's store. `roster_lock::open_piece_store` opens one.
+
+- **Lookup order:** the pieces folder, then bundled folders, then each
+  download source in turn.
+- **Bundled folders** are copies of a pieces folder (files and database), e.g.
+  shipped with the game. They're opened read-only, and a piece's files are
+  verified against the lock once per run before being used in place.
+- **Downloads** are written into a fresh folder, version-checked, then marked
+  complete; a complete folder is never rewritten. Archive entries that are
+  absolute or climb out with `..` fail the download.
+- **Several running games may share one pieces folder.** A download is claimed
+  in the database; other processes wait for it instead of downloading the
+  piece again. A claim not kept alive for 60 seconds is from a process that
+  died and is taken over, so a crashed game can delay others by up to a
+  minute, never block them.
+- A game with its own storage implements `PieceIndex` and `Filesystem` from
+  `roster_lock_core::pieces` instead (turn off the `piece-store-sqlite`
+  feature).

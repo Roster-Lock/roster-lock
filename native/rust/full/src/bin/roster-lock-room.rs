@@ -8,11 +8,9 @@
 //! Prints `{"ok":true,"finalSelection":...,"downloadResults":...}` or
 //! `{"ok":false,"error":"..."}` on stdout; room events go to stderr.
 
-use roster_lock::core::pieces::{Filesystem, LocalPieceStore};
 use roster_lock::core::room::RoomEvent;
 use roster_lock::core::Error;
-use roster_lock::default_download_plugins;
-use roster_lock::filesystem::StdFilesystem;
+use roster_lock::open_piece_store;
 use roster_lock::relay_client::{default_script_runners, run_room, RoomRequest};
 use serde_json::{json, Value};
 use std::io::Read;
@@ -39,20 +37,14 @@ fn run() -> Result<Value, Error> {
         lock: input["lock"].clone(),
         game_controlled: input.get("gameControlled").cloned().unwrap_or(json!({})),
     };
-    let open =
-        |folder: &str| StdFilesystem::new(folder).map_err(|e| Error::new(format!("{folder}: {e}")));
-    let bundled = input["bundledFolders"]
+    let bundled: Vec<&std::path::Path> = input["bundledFolders"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(|folder| open(folder).map(|fs| Box::new(fs) as Box<dyn Filesystem>))
-        .collect::<Result<Vec<_>, Error>>()?;
-    let store = LocalPieceStore::new(
-        Box::new(open(&text("piecesFolder")?)?),
-        default_download_plugins(),
-        bundled,
-    );
+        .map(std::path::Path::new)
+        .collect();
+    let store = open_piece_store(std::path::Path::new(&text("piecesFolder")?), &bundled)?;
     let result = run_room(
         &request,
         default_script_runners(),

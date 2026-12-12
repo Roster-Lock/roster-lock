@@ -15,6 +15,7 @@ getrandom = "0.2"
 base64 = "0.22"
 tungstenite = { version = "0.30", optional = true, features = ["rustls-tls-webpki-roots"] }
 ureq = { version = "3", optional = true }
+rusqlite = { version = "0.37", optional = true, features = ["bundled"] }
 
 # Pick plugins at build time: each feature turns on the plugin of the same
 # name in roster-lock-plugins. A game that wants only Lua scripts:
@@ -22,6 +23,7 @@ ureq = { version = "3", optional = true }
 [features]
 default = [
     "relay-client",
+    "piece-store-sqlite",
     "untrusted-script-lua",
     "untrusted-config-json",
     "download-protocol-http",
@@ -32,6 +34,9 @@ default = [
 # The bundled WebSocket room client (relay_client::run_room). A game with its
 # own networking turns this off and drives roster_lock_core::room::Room.
 relay-client = ["dep:tungstenite", "dep:ureq"]
+# The pieces folder's index in SQLite (sqlite_index), built in from source. A
+# game with its own index implements roster_lock_core::pieces::PieceIndex.
+piece-store-sqlite = ["dep:rusqlite"]
 untrusted-script-lua = ["roster-lock-plugins/untrusted-script-lua"]
 untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
 download-protocol-http = ["roster-lock-plugins/download-protocol-http"]
@@ -51,6 +56,7 @@ name = "roster-lock-room"
 path = "src/bin/roster-lock-room.rs"
 required-features = [
     "relay-client",
+    "piece-store-sqlite",
     "untrusted-script-lua",
     "untrusted-config-json",
     "download-protocol-http",

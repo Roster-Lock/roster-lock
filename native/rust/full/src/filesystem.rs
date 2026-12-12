@@ -66,10 +66,6 @@ impl Filesystem for StdFilesystem {
         }
     }
 
-    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
-        fs::rename(self.resolve(from)?, self.resolve(to)?)
-    }
-
     fn write_file(&self, path: &str, contents: &mut dyn Read) -> io::Result<u64> {
         let path = self.resolve(path)?;
         if let Some(parent) = path.parent() {

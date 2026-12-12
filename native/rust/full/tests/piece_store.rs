@@ -4,19 +4,24 @@
 //! try to write outside the piece folder.
 
 use roster_lock::core::piece_version::{calculate, Classification, PieceFile};
-use roster_lock::core::pieces::{Filesystem, LocalPieceStore, PieceStore};
-use roster_lock::default_download_plugins;
-use roster_lock::filesystem::StdFilesystem;
+use roster_lock::core::pieces::{LocalPieceStore, PieceStore};
+use roster_lock::open_piece_store;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Serves fixed bodies by path on http://localhost:<port>.
 struct Server {
     port: u16,
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    /// Every path requested, in order.
+    requests: Arc<Mutex<Vec<String>>>,
+    /// Answer slowly, so concurrent downloads overlap.
+    slow: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -25,6 +30,9 @@ impl Server {
         let port = listener.local_addr().unwrap().port();
         let files: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::default();
         let served = files.clone();
+        let requests: Arc<Mutex<Vec<String>>> = Arc::default();
+        let slow: Arc<AtomicBool> = Arc::default();
+        let (seen, slowly) = (requests.clone(), slow.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { continue };
@@ -36,6 +44,10 @@ impl Server {
                     .unwrap_or("")
                     .to_string();
                 let path = line.split(' ').nth(1).unwrap_or("/").to_string();
+                seen.lock().unwrap().push(path.clone());
+                if slowly.load(Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                }
                 match served.lock().unwrap().get(&path) {
                     Some(body) => {
                         let _ = write!(
@@ -51,7 +63,12 @@ impl Server {
                 }
             }
         });
-        Server { port, files }
+        Server {
+            port,
+            files,
+            requests,
+            slow,
+        }
     }
 
     fn serve(&self, path: &str, body: Vec<u8>) -> String {
@@ -177,12 +194,8 @@ fn archive(id: &str) -> Vec<u8> {
     )
 }
 
-fn store(dir: &std::path::Path, bundled: Vec<Box<dyn Filesystem>>) -> LocalPieceStore {
-    LocalPieceStore::new(
-        Box::new(StdFilesystem::new(dir).unwrap()),
-        default_download_plugins(),
-        bundled,
-    )
+fn store(dir: &Path, bundled: &[&Path]) -> LocalPieceStore {
+    open_piece_store(dir, bundled).unwrap()
 }
 
 fn ensure(store: &mut LocalPieceStore, lock: &Value) -> (Result<Value, String>, Vec<Value>) {
@@ -209,7 +222,7 @@ fn downloads_verifies_and_reuses_pieces_with_their_required_pieces() {
         )],
     );
     let dir = tempfile::tempdir().unwrap();
-    let mut pieces = store(dir.path(), vec![]);
+    let mut pieces = store(dir.path(), &[]);
 
     let (result, events) = ensure(&mut pieces, &lock);
     let result = result.unwrap();
@@ -258,7 +271,7 @@ fn falls_back_to_the_next_source_when_one_has_the_wrong_version() {
         )],
     );
     let dir = tempfile::tempdir().unwrap();
-    let (result, events) = ensure(&mut store(dir.path(), vec![]), &lock);
+    let (result, events) = ensure(&mut store(dir.path(), &[]), &lock);
     let result = result.unwrap();
     assert_eq!(result["character"]["hero"]["origin"], "downloaded");
     assert_eq!(
@@ -286,7 +299,7 @@ fn fails_when_no_source_works() {
     );
     server.files.lock().unwrap().clear();
     let dir = tempfile::tempdir().unwrap();
-    let (result, events) = ensure(&mut store(dir.path(), vec![]), &lock);
+    let (result, events) = ensure(&mut store(dir.path(), &[]), &lock);
     assert_eq!(result.unwrap_err(), "Failed To Download character hero");
     let failures: Vec<&str> = events
         .iter()
@@ -310,7 +323,7 @@ fn refuses_archives_that_write_outside_the_piece_folder() {
     );
     let dir = tempfile::tempdir().unwrap();
     let store_dir = dir.path().join("store");
-    let (result, events) = ensure(&mut store(&store_dir, vec![]), &lock);
+    let (result, events) = ensure(&mut store(&store_dir, &[]), &lock);
     assert!(result.is_err());
     assert!(events
         .iter()
@@ -334,40 +347,18 @@ fn uses_bundled_pieces_in_place_and_ignores_tampered_ones() {
             None,
         )],
     );
-    // A bundled folder with the store's layout: hero intact, sword tampered with.
+    // A bundled folder is a copy of a pieces folder: fill one with a store,
+    // then tamper with the sword.
     let bundled_dir = tempfile::tempdir().unwrap();
-    let bundled = StdFilesystem::new(bundled_dir.path()).unwrap();
-    let dir_of = |piece: &Value, piece_type: &str| {
-        let short = |h: &Value| h.as_str().unwrap()[..24].to_string();
-        format!(
-            "test-engine/{piece_type}/{}-{}",
-            short(&piece["version"]["logic"]),
-            short(&piece["version"]["media"])
-        )
-    };
-    for (path, content) in piece_files("hero") {
-        bundled
-            .write_file(
-                &format!(
-                    "{}/{path}",
-                    dir_of(&lock["rosters"]["character"][0], "character")
-                ),
-                &mut content.as_slice(),
-            )
-            .unwrap();
-    }
-    bundled
-        .write_file(
-            &format!(
-                "{}/data.json",
-                dir_of(&lock["rosters"]["weapon"][0], "weapon")
-            ),
-            &mut &b"tampered"[..],
-        )
-        .unwrap();
+    let (filled, _) = ensure(&mut store(bundled_dir.path(), &[]), &lock);
+    let sword = filled.unwrap()["weapon"]["sword"]["folder"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    std::fs::write(Path::new(&sword).join("data.json"), "tampered").unwrap();
 
     let dir = tempfile::tempdir().unwrap();
-    let (result, _) = ensure(&mut store(dir.path(), vec![Box::new(bundled)]), &lock);
+    let (result, _) = ensure(&mut store(dir.path(), &[bundled_dir.path()]), &lock);
     let result = result.unwrap();
     assert_eq!(result["character"]["hero"]["origin"], "bundled");
     assert!(result["character"]["hero"]["folder"]
@@ -375,4 +366,75 @@ fn uses_bundled_pieces_in_place_and_ignores_tampered_ones() {
         .unwrap()
         .starts_with(bundled_dir.path().to_str().unwrap()));
     assert_eq!(result["weapon"]["sword"]["origin"], "downloaded");
+}
+
+#[test]
+fn running_games_sharing_a_pieces_folder_download_each_piece_once() {
+    let server = Server::start();
+    let lock = lock(
+        vec![roster_piece(
+            "hero",
+            vec![server.serve("/hero.tar.gz", archive("hero"))],
+            Some("sword"),
+        )],
+        vec![roster_piece(
+            "sword",
+            vec![server.serve("/sword.tar.gz", archive("sword"))],
+            None,
+        )],
+    );
+    server.slow.store(true, Ordering::SeqCst);
+    let dir = tempfile::tempdir().unwrap();
+    // Two stores, each with its own index connection: two game processes.
+    let games: Vec<_> = (0..2)
+        .map(|_| {
+            let (lock, folder) = (lock.clone(), dir.path().to_path_buf());
+            std::thread::spawn(move || ensure(&mut store(&folder, &[]), &lock).0.unwrap())
+        })
+        .collect();
+    let results: Vec<Value> = games.into_iter().map(|g| g.join().unwrap()).collect();
+    for (piece_type, id) in [("character", "hero"), ("weapon", "sword")] {
+        let [a, b] = [&results[0][piece_type][id], &results[1][piece_type][id]];
+        assert_eq!(a["folder"], b["folder"]);
+        let mut origins = [a["origin"].as_str().unwrap(), b["origin"].as_str().unwrap()];
+        origins.sort();
+        assert_eq!(origins, ["downloaded", "indexed"], "{piece_type}");
+    }
+    let mut requests = server.requests.lock().unwrap().clone();
+    requests.sort();
+    assert_eq!(requests, ["/hero.tar.gz", "/sword.tar.gz"]);
+}
+
+#[test]
+fn downloads_again_when_a_complete_pieces_folder_was_deleted() {
+    let server = Server::start();
+    let lock = lock(
+        vec![roster_piece(
+            "hero",
+            vec![server.serve("/hero.tar.gz", archive("hero"))],
+            Some("sword"),
+        )],
+        vec![roster_piece(
+            "sword",
+            vec![server.serve("/sword.tar.gz", archive("sword"))],
+            None,
+        )],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let mut pieces = store(dir.path(), &[]);
+    let (first, _) = ensure(&mut pieces, &lock);
+    let hero = first.unwrap()["character"]["hero"]["folder"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    std::fs::remove_dir_all(&hero).unwrap();
+    let (again, _) = ensure(&mut pieces, &lock);
+    let again = again.unwrap();
+    assert_eq!(again["character"]["hero"]["origin"], "downloaded");
+    assert_eq!(again["weapon"]["sword"]["origin"], "indexed");
+    assert!(
+        Path::new(again["character"]["hero"]["folder"].as_str().unwrap())
+            .join("data.json")
+            .exists()
+    );
 }

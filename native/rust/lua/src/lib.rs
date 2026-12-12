@@ -132,6 +132,26 @@ pub fn run_lock_script(
     run_script(&script, Box::new(globals))
 }
 
+/// Runs a lock's scripts for runSelection - Lua only, chosen by extension
+/// as plugin-runtime does.
+pub struct LuaScriptRunner;
+
+impl roster_lock_core::selection::ScriptRunner for LuaScriptRunner {
+    fn run(
+        &mut self,
+        config: &Value,
+        random_seeds: &[String],
+        purpose: &Value,
+        entry: &Value,
+    ) -> Result<Value, roster_lock_core::Error> {
+        let src = entry["src"]
+            .as_str()
+            .ok_or_else(|| roster_lock_core::Error::new("script ref needs a src"))?;
+        run_lock_script(config, purpose, random_seeds, src, entry["method"].as_str())
+            .map_err(roster_lock_core::Error::new)
+    }
+}
+
 // ---------------------------------------------------------------- wasm setup
 
 struct State {

@@ -22,6 +22,7 @@ const OPS: &[&str] = &[
     "pieceVersion",
     "prng",
     "runScript",
+    "runSelection",
 ];
 
 fn field<'a>(input: &'a Value, name: &str) -> Result<&'a Value, Error> {
@@ -180,6 +181,12 @@ fn handle(op: &str, input: &Value) -> Result<Value, Error> {
             )
             .map_err(Error::new)
         }
+        "runSelection" => roster_lock::core::selection::run_selection(
+            field(input, "config")?,
+            input.get("gameControlled").unwrap_or(&Value::Null),
+            field(input, "userInputs")?,
+            &mut roster_lock_lua::LuaScriptRunner,
+        ),
         other => Err(Error::new(format!("unknown op {other}"))),
     }
 }

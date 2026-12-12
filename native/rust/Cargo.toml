@@ -5,11 +5,13 @@ members = ["core", "lua", "full"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.86.0"
 repository = "https://github.com/formula1/roster-lock"
 publish = false
 
 [workspace.dependencies]
 roster-lock-core = { path = "core" }
 roster-lock-lua = { path = "lua" }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+# preserve_order: objects keep their JSON key order, as in JavaScript - scripts
+# receive lists (like pieceTypes) built from it.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

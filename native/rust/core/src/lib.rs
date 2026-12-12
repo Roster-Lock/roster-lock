@@ -1,6 +1,6 @@
 //! Roster Lock room client logic with no I/O of its own: canonical JSON,
 //! crypto, piece version hashing, and what selection scripts can reach (the
-//! seeded RNG, piece meta, require lookups) so far. See
+//! seeded RNG, piece meta, require lookups), and runSelection. See
 //! docs/v2/rust-sdk.md for the design and docs/v2/room-protocol-v1.md for
 //! the protocol it implements.
 
@@ -9,6 +9,7 @@ pub mod crypto;
 pub mod piece_version;
 pub mod prng;
 pub mod script;
+pub mod selection;
 
 /// An error with a human-readable message - what the protocol reports to
 /// the relay and the other machines when something fails.

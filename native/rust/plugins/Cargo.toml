@@ -1,0 +1,20 @@
+[package]
+name = "roster-lock-plugins"
+description = "Roster Lock plugins - script runners, config formats, download protocols - each behind a cargo feature"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+roster-lock-core.workspace = true
+serde_json.workspace = true
+wasmtime = { version = "35", optional = true, default-features = false, features = ["cranelift", "runtime", "std"] }
+anyhow = { version = "1", optional = true }
+
+# One feature per plugin, named after its place in src/ (and the TS plugins
+# tree), so a game builds in only what it needs. Nothing is on by default.
+[features]
+untrusted-script-lua = ["dep:wasmtime", "dep:anyhow"]
+untrusted-config-json = []

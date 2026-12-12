@@ -9,9 +9,14 @@ that join relay rooms themselves instead of going through a match-agent.
 
 | Language | Folder | Status |
 |---|---|---|
-| Rust | [`rust/`](rust/) | passes every deterministic conformance check (canonical JSON, crypto, piece versions, script RNG, Lua scripts, `runSelection`). Next: the room state machine, piece store, plugins, C ABI |
+| Rust | [`rust/`](rust/) | passes every deterministic conformance check (canonical JSON, crypto, piece versions, script RNG, Lua scripts, `runSelection`). Next: the room state machine, piece store, download plugins, C ABI |
 
 ## Requirements for every implementation
+
+- **Predictable, not identical.** Every machine running the same
+  implementation must reach the same results. Implementations don't have to
+  match each other: games built on a native library don't share rooms with
+  the TypeScript match-agent.
 
 - **The wire protocol** is [docs/v2/room-protocol-v1.md](../docs/v2/room-protocol-v1.md).
   The Rust design notes are in [docs/v2/rust-sdk.md](../docs/v2/rust-sdk.md).
@@ -31,4 +36,19 @@ that join relay rooms themselves instead of going through a match-agent.
 ```sh
 cd core/machine-conformance
 pnpm test            # runs the TS adapter, plus each native adapter whose toolchain is installed
+```
+
+## Rust layout
+
+```
+rust/
+  core/      roster-lock-core: all logic, no I/O
+  plugins/   roster-lock-plugins: laid out like the TypeScript plugins/ tree,
+             one cargo feature per plugin (nothing on by default)
+    src/untrusted/script/lua     feature untrusted-script-lua
+    src/untrusted/config/json    feature untrusted-config-json
+    src/download/...             (protocols, compressions, archives: next)
+  full/      roster-lock: bundled I/O; forwards the plugin features, so a game
+             picks plugins at build time, e.g.
+             roster-lock = { default-features = false, features = ["untrusted-script-lua"] }
 ```

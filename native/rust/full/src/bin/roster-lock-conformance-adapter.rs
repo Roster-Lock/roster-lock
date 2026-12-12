@@ -6,6 +6,8 @@
 use base64::Engine;
 use roster_lock::core::Error;
 use roster_lock::core::{canonical_json, crypto, piece_version, prng};
+use roster_lock::plugins::untrusted::config::json::JsonConfig;
+use roster_lock::plugins::untrusted::script::lua::LuaScriptRunner;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 
@@ -172,12 +174,13 @@ fn handle(op: &str, input: &Value) -> Result<Value, Error> {
         "runScript" => {
             let seeds = string_list(field(input, "randomSeeds")?)?;
             let entry = field(input, "entryScript")?;
-            roster_lock_lua::run_lock_script(
+            roster_lock::plugins::untrusted::script::lua::run_lock_script(
                 field(input, "config")?,
                 field(input, "purpose")?,
                 &seeds,
                 str_field(entry, "src")?,
                 entry.get("method").and_then(Value::as_str),
+                &[&JsonConfig],
             )
             .map_err(Error::new)
         }
@@ -185,7 +188,9 @@ fn handle(op: &str, input: &Value) -> Result<Value, Error> {
             field(input, "config")?,
             input.get("gameControlled").unwrap_or(&Value::Null),
             field(input, "userInputs")?,
-            &mut roster_lock_lua::LuaScriptRunner,
+            &mut LuaScriptRunner {
+                config_parsers: vec![Box::new(JsonConfig)],
+            },
         ),
         other => Err(Error::new(format!("unknown op {other}"))),
     }

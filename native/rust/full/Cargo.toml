@@ -9,11 +9,20 @@ publish.workspace = true
 
 [dependencies]
 roster-lock-core.workspace = true
-roster-lock-lua.workspace = true
+roster-lock-plugins.workspace = true
 serde_json.workspace = true
 getrandom = "0.2"
 base64 = "0.22"
 
+# Pick plugins at build time: each feature turns on the plugin of the same
+# name in roster-lock-plugins. A game that wants only Lua scripts:
+#   roster-lock = { version = "...", default-features = false, features = ["untrusted-script-lua"] }
+[features]
+default = ["untrusted-script-lua", "untrusted-config-json"]
+untrusted-script-lua = ["roster-lock-plugins/untrusted-script-lua"]
+untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
+
 [[bin]]
 name = "roster-lock-conformance-adapter"
 path = "src/bin/roster-lock-conformance-adapter.rs"
+required-features = ["untrusted-script-lua", "untrusted-config-json"]

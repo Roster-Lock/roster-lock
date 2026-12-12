@@ -3,6 +3,7 @@
 //! piece store, plugins and C ABI come next (docs/v2/rust-sdk.md).
 
 pub use roster_lock_core as core;
+pub use roster_lock_plugins as plugins;
 
 /// A fresh random 12-byte AES-GCM IV from the OS.
 pub fn random_iv() -> [u8; 12] {

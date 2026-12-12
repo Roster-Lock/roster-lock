@@ -1,7 +1,6 @@
-//! Runs Lua selection scripts the way every Roster Lock host does: the shared
-//! Lua 5.4 build (native/shared/lua/glue.wasm, from wasmoon) running the
-//! shared runner.lua. Same binary, same runner, so the same results and gas
-//! use as the TypeScript plugin.
+//! Lua selection scripts (feature `untrusted-script-lua`): the Lua 5.4
+//! WebAssembly build in native/shared/lua (from wasmoon) running the shared
+//! runner.lua, which makes results and gas use the same on every machine.
 //!
 //! glue.wasm is an emscripten build expecting emscripten's JavaScript glue;
 //! this crate stands in for it with wasmtime: a frozen clock, failing file
@@ -16,8 +15,8 @@ use wasmtime::{
     Module, Ref, Store, Val, ValType,
 };
 
-static GLUE_WASM: &[u8] = include_bytes!("../../../shared/lua/glue.wasm");
-static RUNNER_LUA: &str = include_str!("../../../shared/lua/runner.lua");
+static GLUE_WASM: &[u8] = include_bytes!("../../../../../../shared/lua/glue.wasm");
+static RUNNER_LUA: &str = include_str!("../../../../../../shared/lua/runner.lua");
 
 /// What scripts reach outside the Lua sandbox (runner.lua's host contract).
 /// JSON strings go across as-is: the runner decodes them.
@@ -112,6 +111,7 @@ pub fn run_lock_script(
     random_seeds: &[String],
     entry_src: &str,
     method: Option<&str>,
+    config_parsers: &[&dyn roster_lock_core::script::ConfigParser],
 ) -> Result<Value, String> {
     let source = config["selection"]["scriptDictionary"][entry_src]["content"]
         .as_str()
@@ -119,9 +119,14 @@ pub fn run_lock_script(
     if !entry_src.ends_with(".lua") {
         return Err(format!("Cannot run script of type {entry_src}"));
     }
-    let globals =
-        roster_lock_core::script::ScriptGlobals::new(config, purpose, random_seeds, &LUA_FILES)
-            .map_err(|e| e.to_string())?;
+    let globals = roster_lock_core::script::ScriptGlobals::new(
+        config,
+        purpose,
+        random_seeds,
+        &LUA_FILES,
+        config_parsers,
+    )
+    .map_err(|e| e.to_string())?;
     let entry_path = roster_lock_core::script::canonical_script_path(entry_src);
     let script = Script {
         source,
@@ -132,9 +137,12 @@ pub fn run_lock_script(
     run_script(&script, Box::new(globals))
 }
 
-/// Runs a lock's scripts for runSelection - Lua only, chosen by extension
-/// as plugin-runtime does.
-pub struct LuaScriptRunner;
+/// Runs a lock's Lua scripts for runSelection, with the config formats the
+/// game enabled available to `require`.
+#[derive(Default)]
+pub struct LuaScriptRunner {
+    pub config_parsers: Vec<Box<dyn roster_lock_core::script::ConfigParser>>,
+}
 
 impl roster_lock_core::selection::ScriptRunner for LuaScriptRunner {
     fn run(
@@ -147,8 +155,17 @@ impl roster_lock_core::selection::ScriptRunner for LuaScriptRunner {
         let src = entry["src"]
             .as_str()
             .ok_or_else(|| roster_lock_core::Error::new("script ref needs a src"))?;
-        run_lock_script(config, purpose, random_seeds, src, entry["method"].as_str())
-            .map_err(roster_lock_core::Error::new)
+        let parsers: Vec<&dyn roster_lock_core::script::ConfigParser> =
+            self.config_parsers.iter().map(|p| p.as_ref()).collect();
+        run_lock_script(
+            config,
+            purpose,
+            random_seeds,
+            src,
+            entry["method"].as_str(),
+            &parsers,
+        )
+        .map_err(roster_lock_core::Error::new)
     }
 }
 

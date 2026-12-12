@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "lua", "full"]
+members = ["core", "plugins", "full"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,7 +11,7 @@ publish = false
 
 [workspace.dependencies]
 roster-lock-core = { path = "core" }
-roster-lock-lua = { path = "lua" }
+roster-lock-plugins = { path = "plugins" }
 # preserve_order: objects keep their JSON key order, as in JavaScript - scripts
 # receive lists (like pieceTypes) built from it.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

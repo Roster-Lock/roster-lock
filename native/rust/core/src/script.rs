@@ -14,6 +14,14 @@ pub struct RunnerFiles<'a> {
     pub directory_files: &'a [&'a str],
 }
 
+/// A config file format scripts can `require` (JSON, JSON5, ...), provided
+/// by a plugin - core parses none itself.
+pub trait ConfigParser: Send + Sync {
+    /// With the dot: ".json".
+    fn extensions(&self) -> &[&str];
+    fn parse(&self, text: &str) -> Result<Value, String>;
+}
+
 /// What `require` found.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RequiredSource {
@@ -154,6 +162,7 @@ impl ScriptGlobals {
         purpose: &Value,
         random_seeds: &[String],
         runner: &RunnerFiles,
+        config_parsers: &[&dyn ConfigParser],
     ) -> Result<Self, Error> {
         let rng = ScriptRng::new(&purpose_of(purpose)?, random_seeds);
         let definitions = config["engine"]["pieceDefinitions"]
@@ -194,16 +203,16 @@ impl ScriptGlobals {
         for (key, entry) in &dictionary {
             let content = entry["content"].as_str().unwrap_or_default().to_string();
             let path = canonical_script_path(key);
-            match file_extension(&path) {
-                Some(ext) if runner.extensions.contains(&ext) => {}
-                // JSON configs; other config formats aren't supported natively yet.
-                Some(".json") => {
-                    configs.insert(
-                        path.clone(),
-                        serde_json::from_str(&content).map_err(|e| e.to_string()),
-                    );
+            // Config files are parsed up front so require stays synchronous;
+            // one that fails to parse only fails the script requiring it.
+            if let Some(ext) = file_extension(&path).filter(|ext| !runner.extensions.contains(ext))
+            {
+                if let Some(parser) = config_parsers
+                    .iter()
+                    .find(|p| p.extensions().contains(&ext))
+                {
+                    configs.insert(path.clone(), parser.parse(&content));
                 }
-                _ => {}
             }
             scripts.insert(path, content);
         }

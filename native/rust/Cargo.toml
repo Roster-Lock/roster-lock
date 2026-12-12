@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "full"]
+members = ["core", "lua", "full"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,4 +11,5 @@ publish = false
 
 [workspace.dependencies]
 roster-lock-core = { path = "core" }
+roster-lock-lua = { path = "lua" }
 serde_json = { version = "1", features = ["float_roundtrip"] }

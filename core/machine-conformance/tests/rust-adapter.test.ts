@@ -1,27 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { runMachineConformanceSuite } from "../src/index.js";
+import { findCargo } from "./rust-toolchain.js";
 
 // Runs the suite against native/rust's conformance adapter. Skipped when no
-// Rust toolchain is installed. rustup installs into ~/.cargo/bin, which
-// isn't always on PATH (e.g. editor-launched shells).
+// Rust toolchain is installed.
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKSPACE = join(PACKAGE_DIR, "../../native/rust");
 const ADAPTER = join(WORKSPACE, "target/release/roster-lock-conformance-adapter");
-
-function findCargo(): string | null {
-  for(const candidate of ["cargo", join(homedir(), ".cargo/bin/cargo")]){
-    try {
-      execFileSync(candidate, ["--version"], { stdio: "ignore" });
-      return candidate;
-    }catch{ /* not this one */ }
-  }
-  return null;
-}
 
 const cargo = findCargo();
 if(cargo){

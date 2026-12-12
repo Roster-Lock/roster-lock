@@ -1,8 +1,8 @@
 -- Roster Lock Lua script runner, runtime version 2.
 --
--- Every host (the TypeScript plugin, native/rust, ...) runs this one chunk in
--- the same Lua 5.4 build (glue.wasm, see README.md), so scripts behave
--- identically everywhere by construction. The host only passes strings and
+-- Every host (the TypeScript plugin, native/rust, ...) runs this one chunk
+-- in Lua 5.4, so each implementation is predictable: every machine running
+-- it gets the same results and gas use. The host only passes strings and
 -- numbers across; all conversion and sandboxing happen here.
 --
 -- Before running this chunk the host sets these globals (all removed again
@@ -23,9 +23,9 @@
 -- {"ok":false,"error":"..."}.
 --
 -- Gas: only the script's own work counts - its code, required modules, and
--- the ordered pairs/next it calls. Decoding inputs and host results and
--- encoding the return value don't, so the count can't depend on how a host
--- happens to format its JSON.
+-- the ordered pairs/next it calls (minus their sorting). Decoding inputs and
+-- host results, encoding the return value, and sorting keys don't, so the
+-- count can't depend on how a host formats JSON or on Lua's hash layout.
 
 local MAX_GAS = 5000000
 
@@ -41,10 +41,41 @@ __rl_piece_meta, __rl_available_pieces, __rl_require_source, __rl_log = nil, nil
 
 local rawNext, rawget, rawequal, type, error, pcall, select = next, rawget, rawequal, type, error, pcall, select
 local tostring_, tointeger, mathType, utf8char = tostring, math.tointeger, math.type, utf8.char
-local concat, sort, insert = table.concat, table.sort, table.insert
+local concat, sort, tpack, tunpack = table.concat, table.sort, table.pack, table.unpack
+local sfind, ssub, smatch, sgsub, sbyte, sformat = string.find, string.sub, string.match, string.gsub, string.byte, string.format
+local utf8len, tonumber_, ipairs_ = utf8.len, tonumber, ipairs
+-- Everything the runner itself calls is captured here, before the script
+-- runs: a script can replace globals (string.find, ipairs, ...), and the
+-- runner's uncounted work must never call script code.
 local sethook, getinfo = debug.sethook, debug.getinfo
 -- This chunk's own source name, so the gas hook can tell runner code from script code.
 local runnerSource = getinfo(1, "S").source
+
+---------------------------------------------------------------- gas
+
+-- Once the limit is passed, every instruction of script code fails - so a
+-- script can't catch the error with pcall and carry on - while the runner's
+-- own few instructions (unwinding require, removing the hook) still run.
+local gas = 0
+local function gasHook()
+  gas = gas + 1
+  if gas > MAX_GAS and getinfo(2, "S").source ~= runnerSource then error("Gas limit exceeded") end
+end
+local gasRunning = false
+local function startGas() gasRunning = true sethook(gasHook, "", 1) end
+local function stopGas() gasRunning = false sethook() end
+
+-- Runs f without counting it toward gas (when gas is being counted at all):
+-- work that isn't the script's own, or whose cost would otherwise depend on
+-- something the script can't see.
+local function uncounted(f, ...)
+  if not gasRunning then return f(...) end
+  stopGas()
+  local results = tpack(pcall(f, ...))
+  startGas()
+  if not results[1] then error(results[2], 0) end
+  return tunpack(results, 2, results.n)
+end
 
 ---------------------------------------------------------------- key order
 
@@ -69,7 +100,10 @@ local function sortedKeys(t)
     keys[#keys + 1] = k
     k = rawNext(t, k)
   end
-  sort(keys, keyBefore)
+  -- How many comparisons a sort makes depends on the order the keys start
+  -- in, which comes from Lua's hash layout - so it isn't counted, or gas use
+  -- could differ between runs of the same script.
+  uncounted(sort, keys, keyBefore)
   return keys
 end
 
@@ -85,27 +119,27 @@ local escapes = { ['"'] = '"', ['\\'] = '\\', ['/'] = '/', b = '\b', f = '\f', n
 local function decode(text)
   local pos = 1
   local function fail(message) error("invalid JSON at " .. pos .. ": " .. message, 0) end
-  local function skip() pos = text:find("[^ \t\r\n]", pos) or (#text + 1) end
+  local function skip() pos = sfind(text, "[^ \t\r\n]", pos) or (#text + 1) end
   local value
 
   local function str()
     pos = pos + 1
     local parts = {}
     while true do
-      local at = text:find('["\\]', pos)
+      local at = sfind(text, '["\\]', pos)
       if not at then fail("unterminated string") end
-      parts[#parts + 1] = text:sub(pos, at - 1)
-      if text:sub(at, at) == '"' then
+      parts[#parts + 1] = ssub(text, pos, at - 1)
+      if ssub(text, at, at) == '"' then
         pos = at + 1
         return concat(parts)
       end
-      local escape = text:sub(at + 1, at + 1)
+      local escape = ssub(text, at + 1, at + 1)
       if escape == "u" then
-        local code = tonumber(text:sub(at + 2, at + 5), 16)
+        local code = tonumber_(ssub(text, at + 2, at + 5), 16)
         if not code then fail("bad \\u escape") end
         pos = at + 6
-        if code >= 0xD800 and code <= 0xDBFF and text:sub(pos, pos + 1) == "\\u" then
-          local low = tonumber(text:sub(pos + 2, pos + 5), 16)
+        if code >= 0xD800 and code <= 0xDBFF and ssub(text, pos, pos + 1) == "\\u" then
+          local low = tonumber_(ssub(text, pos + 2, pos + 5), 16)
           if low and low >= 0xDC00 and low <= 0xDFFF then
             code = 0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)
             pos = pos + 6
@@ -124,23 +158,23 @@ local function decode(text)
 
   function value()
     skip()
-    local c = text:sub(pos, pos)
+    local c = ssub(text, pos, pos)
     if c == "{" then
       local t = {}
       objectTag[t] = true
       pos = pos + 1
       skip()
-      if text:sub(pos, pos) == "}" then pos = pos + 1 return t end
+      if ssub(text, pos, pos) == "}" then pos = pos + 1 return t end
       while true do
         skip()
-        if text:sub(pos, pos) ~= '"' then fail("expected a key") end
+        if ssub(text, pos, pos) ~= '"' then fail("expected a key") end
         local key = str()
         skip()
-        if text:sub(pos, pos) ~= ":" then fail("expected ':'") end
+        if ssub(text, pos, pos) ~= ":" then fail("expected ':'") end
         pos = pos + 1
         t[key] = value()
         skip()
-        local sep = text:sub(pos, pos)
+        local sep = ssub(text, pos, pos)
         pos = pos + 1
         if sep == "}" then return t end
         if sep ~= "," then fail("expected ',' or '}'") end
@@ -150,26 +184,26 @@ local function decode(text)
       arrayTag[t] = true
       pos = pos + 1
       skip()
-      if text:sub(pos, pos) == "]" then pos = pos + 1 return t end
+      if ssub(text, pos, pos) == "]" then pos = pos + 1 return t end
       while true do
         n = n + 1
         t[n] = value()
         skip()
-        local sep = text:sub(pos, pos)
+        local sep = ssub(text, pos, pos)
         pos = pos + 1
         if sep == "]" then return t end
         if sep ~= "," then fail("expected ',' or ']'") end
       end
     elseif c == '"' then
       return str()
-    elseif text:sub(pos, pos + 3) == "true" then pos = pos + 4 return true
-    elseif text:sub(pos, pos + 4) == "false" then pos = pos + 5 return false
-    elseif text:sub(pos, pos + 3) == "null" then pos = pos + 4 return nil
+    elseif ssub(text, pos, pos + 3) == "true" then pos = pos + 4 return true
+    elseif ssub(text, pos, pos + 4) == "false" then pos = pos + 5 return false
+    elseif ssub(text, pos, pos + 3) == "null" then pos = pos + 4 return nil
     else
-      local literal = text:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
+      local literal = smatch(text, "^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
       if not literal or literal == "" then fail("unexpected character") end
       pos = pos + #literal
-      local number = tonumber(literal)
+      local number = tonumber_(literal)
       if not number then fail("bad number") end
       -- JSON (like JS) can't tell 2 from 2.0: whole numbers are integers.
       return tointeger(number) or number
@@ -183,8 +217,8 @@ local function decode(text)
 end
 
 local function encodeString(s, out)
-  if not utf8.len(s) then error("script result contains a string that isn't valid UTF-8", 0) end
-  out[#out + 1] = '"' .. s:gsub('[%c"\\]', function(c)
+  if not utf8len(s) then error("script result contains a string that isn't valid UTF-8", 0) end
+  out[#out + 1] = '"' .. sgsub(s, '[%c"\\]', function(c)
     if c == '"' then return '\\"' end
     if c == "\\" then return "\\\\" end
     if c == "\b" then return "\\b" end
@@ -192,8 +226,8 @@ local function encodeString(s, out)
     if c == "\n" then return "\\n" end
     if c == "\r" then return "\\r" end
     if c == "\t" then return "\\t" end
-    if c:byte() == 127 then return c end
-    return string.format("\\u%04x", c:byte())
+    if sbyte(c) == 127 then return c end
+    return sformat("\\u%04x", sbyte(c))
   end) .. '"'
 end
 
@@ -202,7 +236,7 @@ local function encodeNumber(n, out)
   if mathType(n) == "float" and (integer == nil or n ~= n) then
     error("Non-integer number in script result", 0)
   end
-  out[#out + 1] = string.format("%d", integer)
+  out[#out + 1] = sformat("%d", integer)
 end
 
 local encodeValue
@@ -235,10 +269,10 @@ local function encodeTable(t, out, seen)
     -- An object: keys become strings, in the predictable order.
     local keys, names = sortedKeys(t), {}
     out[#out + 1] = "{"
-    for i, key in ipairs(keys) do
+    for i, key in ipairs_(keys) do
       local name
       if type(key) == "string" then name = key
-      elseif mathType(key) == "integer" then name = string.format("%d", key)
+      elseif mathType(key) == "integer" then name = sformat("%d", key)
       elseif type(key) == "boolean" then name = tostring_(key)
       else error("script result has a non-integer number as a table key", 0) end
       if names[name] then error("script result has two keys that both become \"" .. name .. "\"", 0) end
@@ -269,27 +303,10 @@ local function encode(v)
   return concat(out)
 end
 
----------------------------------------------------------------- gas
-
--- Once the limit is passed, every instruction of script code fails - so a
--- script can't catch the error with pcall and carry on - while the runner's
--- own few instructions (unwinding require, removing the hook) still run.
-local gas = 0
-local function gasHook()
-  gas = gas + 1
-  if gas > MAX_GAS and getinfo(2, "S").source ~= runnerSource then error("Gas limit exceeded") end
-end
-local function startGas() sethook(gasHook, "", 1) end
-local function stopGas() sethook() end
-
 -- A host call made by the script: the decoding isn't the script's work, so
 -- it isn't counted.
 local function fromHost(json)
-  stopGas()
-  local ok, result = pcall(decode, json)
-  startGas()
-  if not ok then error(result, 0) end
-  return result
+  return uncounted(decode, json)
 end
 
 ---------------------------------------------------------------- sandbox
@@ -455,7 +472,7 @@ stopGas()
 
 if not ran then
   local message = tostring_(result)
-  if message:find("Gas limit exceeded", 1, true) then message = "Script gas limit exceeded" end
+  if sfind(message, "Gas limit exceeded", 1, true) then message = "Script gas limit exceeded" end
   return failure(message)
 end
 local encoded, json = pcall(encode, result)

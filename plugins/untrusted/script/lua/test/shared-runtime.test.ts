@@ -97,6 +97,16 @@ describe('sandbox', () => {
     await expect(run(script)).rejects.toThrow('Script gas limit exceeded');
   });
 
+  it("can't escape the gas limit by replacing functions the runner uses", async () => {
+    // The runner's uncounted work (decoding, encoding, sorting keys) must
+    // never call script code.
+    const spin = 'function() while true do end end';
+    for (const setup of [`string.find = ${spin}`, `string.sub = ${spin}`, `string.format = ${spin}`, `ipairs = ${spin}`, `tonumber = ${spin}`, `table.sort = ${spin}`]) {
+      const script = `function main() ${setup} local t = {} for k in pairs({ b = 1, a = 2 }) do t[#t+1] = k end return { getPieceMeta('x', 'y'), t, 1 } end`;
+      await expect(run(script), setup).resolves.toEqual([{}, ['a', 'b'], 1]);
+    }
+  });
+
   it('rejects fractional numbers in results, keeps whole floats as integers', async () => {
     expect(await run(`function main() return 2.0 end`)).toBe(2);
     await expect(run(`function main() return 1.5 end`)).rejects.toThrow(/Non-integer number/);

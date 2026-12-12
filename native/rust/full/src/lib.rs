@@ -5,6 +5,9 @@
 pub use roster_lock_core as core;
 pub use roster_lock_plugins as plugins;
 
+#[cfg(feature = "relay-client")]
+pub mod relay_client;
+
 /// A fresh random 12-byte AES-GCM IV from the OS.
 pub fn random_iv() -> [u8; 12] {
     let mut iv = [0u8; 12];

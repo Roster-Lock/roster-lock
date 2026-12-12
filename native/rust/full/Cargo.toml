@@ -13,12 +13,17 @@ roster-lock-plugins.workspace = true
 serde_json.workspace = true
 getrandom = "0.2"
 base64 = "0.22"
+tungstenite = { version = "0.30", optional = true, features = ["rustls-tls-webpki-roots"] }
+ureq = { version = "3", optional = true }
 
 # Pick plugins at build time: each feature turns on the plugin of the same
 # name in roster-lock-plugins. A game that wants only Lua scripts:
 #   roster-lock = { version = "...", default-features = false, features = ["untrusted-script-lua"] }
 [features]
-default = ["untrusted-script-lua", "untrusted-config-json"]
+default = ["relay-client", "untrusted-script-lua", "untrusted-config-json"]
+# The bundled WebSocket room client (relay_client::run_room). A game with its
+# own networking turns this off and drives roster_lock_core::room::Room.
+relay-client = ["dep:tungstenite", "dep:ureq"]
 untrusted-script-lua = ["roster-lock-plugins/untrusted-script-lua"]
 untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
 
@@ -26,3 +31,10 @@ untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
 name = "roster-lock-conformance-adapter"
 path = "src/bin/roster-lock-conformance-adapter.rs"
 required-features = ["untrusted-script-lua", "untrusted-config-json"]
+
+# Joins one room from the command line - used by the live-relay test in
+# core/machine-conformance.
+[[bin]]
+name = "roster-lock-room"
+path = "src/bin/roster-lock-room.rs"
+required-features = ["relay-client", "untrusted-script-lua", "untrusted-config-json"]

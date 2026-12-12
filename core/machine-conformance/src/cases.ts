@@ -10,7 +10,9 @@ import type { JsonValue, PieceFileInput, PrngCall, UserInputs } from "./adapter-
 
 // ---------------------------------------------------------------- JSON values
 
-export const JSON_VALUES: Array<{ name: string, value: JsonValue }> = [
+// `rejectable`: not valid Unicode, so implementations whose strings can't
+// hold it (Rust, Go, ...) may reject it instead of matching JS's output.
+export const JSON_VALUES: Array<{ name: string, value: JsonValue, rejectable?: boolean }> = [
   { name: "null", value: null },
   { name: "booleans", value: [true, false] },
   { name: "integers", value: [0, 1, -1, 42, 9007199254740991, -9007199254740991] },
@@ -20,7 +22,7 @@ export const JSON_VALUES: Array<{ name: string, value: JsonValue }> = [
   { name: "control characters", value: "\u0000\u0001\u001f\u007f" },
   { name: "line separators", value: "  " },
   { name: "non-ASCII text", value: "héllo wörld 日本語 😀" },
-  { name: "lone surrogate", value: "\ud800" },
+  { name: "lone surrogate", value: "\ud800", rejectable: true },
   { name: "key order: ASCII", value: { b: 1, a: 2, B: 3, A: 4, "1": 5, "10": 6, "2": 7, "": 8, _: 9, "~": 10 } },
   { name: "key order: non-ASCII", value: { "é": 1, "e": 2, "日": 3, "z": 4 } },
   // UTF-16 code unit order puts U+1F600 (surrogates D83D DE00) before U+E000,

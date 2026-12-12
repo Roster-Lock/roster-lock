@@ -63,12 +63,15 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
     // The adapter's answer must equal the reference's (compared as canonical
     // JSON, so key order doesn't matter but array order does).
-    async function expectSameAsReference<Op extends AdapterOpName>(op: Op, input: AdapterOps[Op]["input"]){
+    // `rejectable`: the input isn't valid Unicode, so the adapter may reject
+    // it instead of matching (see JSON_VALUES).
+    async function expectSameAsReference<Op extends AdapterOpName>(op: Op, input: AdapterOps[Op]["input"], rejectable = false){
       const [expected, actual] = await Promise.all([reference(op, input), client.call(op, input)]);
       if(!expected.ok){
         expect(actual, `reference failed with "${expected.error}", so the adapter must fail too`).toMatchObject({ ok: false });
         return;
       }
+      if(!actual.ok && rejectable) return;
       if(!actual.ok){
         throw new Error(`adapter failed with "${actual.error}", reference returned ${canonicalJSONStringify(expected.output)}`);
       }
@@ -81,9 +84,9 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
     });
 
     describe("canonical JSON (protocol 2.2)", () => {
-      for(const { name, value } of JSON_VALUES){
-        check(`canonical: ${name}`, "canonicalJson", () => expectSameAsReference("canonicalJson", { value }));
-        check(`sha256: ${name}`, "sha256Json", () => expectSameAsReference("sha256Json", { value }));
+      for(const { name, value, rejectable } of JSON_VALUES){
+        check(`canonical: ${name}`, "canonicalJson", () => expectSameAsReference("canonicalJson", { value }, rejectable));
+        check(`sha256: ${name}`, "sha256Json", () => expectSameAsReference("sha256Json", { value }, rejectable));
       }
     });
 
@@ -103,7 +106,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
       check("verifies reference signatures and rejects tampered ones", "verifySignature", async () => {
         const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair();
-        for(const { value } of JSON_VALUES){
+        for(const { value } of JSON_VALUES.filter((c) => !c.rejectable)){
           const signature = await SIGNATURE_ASYMMETRIC.createSignature(keys.privateSigningKey, value);
           await expectSameAsReference("verifySignature", { publicKey: keys.publicVerificationKey, signature, message: value });
           const tampered = (signature[0] === "0" ? "1" : "0") + signature.slice(1);
@@ -114,7 +117,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
     describe("AES-256-GCM (protocol 2.3)", () => {
       check("decrypts what the reference encrypts", "aesGcmDecrypt", async () => {
-        for(const { value } of JSON_VALUES){
+        for(const { value } of JSON_VALUES.filter((c) => !c.rejectable)){
           const key = ENCRYPT_SYMMETRIC.generateKey();
           const ciphertext = await ENCRYPT_SYMMETRIC.encryptValue(key, value);
           await expectSameAsReference("aesGcmDecrypt", { key, ciphertext });
@@ -137,7 +140,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       // Instead: the format must be hex(iv):hex(ciphertext||tag):hex(sha256(key)),
       // and the plaintext under it must be exactly the canonical JSON bytes.
       check("encrypts canonical JSON in the iv:ciphertext:keyCommitment format", "aesGcmEncrypt", async () => {
-        for(const { name, value } of JSON_VALUES){
+        for(const { name, value } of JSON_VALUES.filter((c) => !c.rejectable)){
           const key = ENCRYPT_SYMMETRIC.generateKey();
           const result = await client.call("aesGcmEncrypt", { key, value });
           if(!result.ok) throw new Error(`${name}: adapter failed: ${result.error}`);

@@ -17,17 +17,33 @@ import {
 import { makeLock, HERO, MAGE, stage } from "../src/cases.js";
 import { findCargo } from "./rust-toolchain.js";
 
-// Two native/rust machines (roster-lock-room) run a room against a real
-// single-host relay: the signed URLs, the WebSocket, the protocol, scripts
+// native/rust machines run rooms against a real single-host relay - two
+// roster-lock-room binaries, and one alongside a C program on librosterlock
+// (native/rust/c/examples/room.c): the signed URLs, the WebSocket, the protocol, scripts
 // the relay's final-selection comparison and the piece downloads, end to end.
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKSPACE = join(PACKAGE_DIR, "../../native/rust");
 const ROOM_BIN = join(WORKSPACE, "target/release/roster-lock-room");
+const C_ROOM_SOURCE = join(WORKSPACE, "c/examples/room.c");
 const SINGLE_HOST_DIR = dirname(createRequire(import.meta.url).resolve("@roster-lock/relay-server-hosted/package.json"));
 
 const cargo = findCargo();
 if(cargo){
-  execFileSync(cargo, ["build", "--release", "--bin", "roster-lock-room"], { cwd: WORKSPACE, stdio: ["ignore", "ignore", "inherit"] });
+  for(const args of [["--bin", "roster-lock-room"], ["-p", "roster-lock-c", "--lib"]]){
+    execFileSync(cargo, ["build", "--release", ...args], { cwd: WORKSPACE, stdio: ["ignore", "ignore", "inherit"] });
+  }
+}
+
+// room.c built against the release librosterlock, when there's a C compiler.
+function buildCRoom(outDir: string): string | undefined {
+  const lib = join(WORKSPACE, "target/release");
+  const out = join(outDir, "room-c");
+  try {
+    execFileSync(process.env.CC ?? "cc", [
+      C_ROOM_SOURCE, "-I", join(WORKSPACE, "c/include"), "-L", lib, `-Wl,-rpath,${lib}`, "-lrosterlock", "-o", out,
+    ], { stdio: ["ignore", "ignore", "inherit"] });
+    return out;
+  } catch { return undefined; }
 }
 
 // ---------------------------------------------------------------- downloadable pieces
@@ -99,16 +115,26 @@ type Outcome = { ok: true, finalSelection: unknown, downloadResults: unknown } |
 
 type Join = { lock: RosterLockV1Config, piecesFolder: string };
 
-function joinRoom(baseUrl: string, roomId: string, machine: MachineDef, playerSelections: unknown, { lock, piecesFolder }: Join): Promise<Outcome> {
+// Both programs print their result as the last stdout line: roster-lock-room
+// as {ok, ...}, room.c as the final room event.
+function toOutcome(last: any): Outcome {
+  if(last.type === "completed") return { ok: true, finalSelection: last.finalSelection, downloadResults: last.downloadResults };
+  if(last.type === "failed") return { ok: false, error: last.reason };
+  return last;
+}
+
+function joinRoom(
+  baseUrl: string, roomId: string, machine: MachineDef, playerSelections: unknown, { lock, piecesFolder }: Join, program = ROOM_BIN,
+): Promise<Outcome> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ROOM_BIN, [], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(program, [], { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", reject);
     child.on("exit", () => {
-      try { resolve(JSON.parse(stdout.trim().split("\n").at(-1)!)); }
-      catch { reject(new Error(`roster-lock-room printed no result\n${stderr}`)); }
+      try { resolve(toOutcome(JSON.parse(stdout.trim().split("\n").at(-1)!))); }
+      catch { reject(new Error(`${program} printed no result\n${stderr}`)); }
     });
     child.stdin.end(JSON.stringify({
       relayUrl: baseUrl, roomId, privateKey: machine.keys.privateSigningKey, playerSelections, lock, piecesFolder,
@@ -225,5 +251,23 @@ describeIfCargo("native/rust machines on a live single-host relay", () => {
       expect(outcome.ok).toBe(false);
       if(!outcome.ok) expect(outcome.error).toMatch(/Banned piece cave/);
     }
+  }, 60_000);
+
+  it("a Rust machine and a C machine (librosterlock) complete a room together", async (context) => {
+    const cRoom = buildCRoom(scratch);
+    if(!cRoom) return context.skip();
+    const machines = [await generateMachineDef("rust-e", "Rust E"), await generateMachineDef("c-f", "C F")];
+    const roomId = await newRoom(machines);
+    const [rust, c] = await Promise.all([
+      joinRoom(baseUrl, roomId, machines[0], { "0": { character: [HERO], stage: [stage("beach")] } }, { lock, piecesFolder: folder("e") }),
+      joinRoom(baseUrl, roomId, machines[1], { "0": { character: [MAGE], stage: [stage("forest")] } }, { lock, piecesFolder: folder("f") }, cRoom),
+    ]);
+    expect(rust, JSON.stringify(rust)).toMatchObject({ ok: true });
+    expect(c, JSON.stringify(c)).toMatchObject({ ok: true });
+    if(!rust.ok || !c.ok) return;
+    expect(canonicalJSONStringify(c.finalSelection)).toBe(canonicalJSONStringify(rust.finalSelection));
+    const results = c.downloadResults as Record<string, Record<string, { origin: string, folder: string }>>;
+    expect(results.character.mage.origin).toBe("downloaded");
+    expect(existsSync(join(results.character.mage.folder, "mage.json"))).toBe(true);
   }, 60_000);
 });

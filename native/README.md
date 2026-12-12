@@ -9,7 +9,7 @@ that join relay rooms themselves instead of going through a match-agent.
 
 | Language | Folder | Status |
 |---|---|---|
-| Rust | [`rust/`](rust/) | passes every conformance check (deterministic and room protocol) and completes rooms on a live relay (`relay_client::run_room`), downloading and verifying the final selection's pieces into a local piece store. Next: C ABI |
+| Rust | [`rust/`](rust/) | passes every conformance check (deterministic and room protocol) and completes rooms on a live relay (`relay_client::run_room`), downloading and verifying the final selection's pieces into a local piece store. C interface: `librosterlock` + `rust/c/include/roster_lock.h`; a C machine completes rooms with a Rust one on a live relay. Next: game-supplied plugins and storage over the C interface |
 
 ## Requirements for every implementation
 
@@ -58,6 +58,31 @@ rust/
              relay-client: WebSocket, worker threads) - and forwards the
              plugin features, so a game picks plugins at build time, e.g.
              roster-lock = { default-features = false, features = ["untrusted-script-lua"] }
+  c/         roster-lock-c: librosterlock (.so/.dylib/.dll and static) and
+             include/roster_lock.h - the C interface; same plugin features
+```
+
+## The C interface
+
+`native/rust/c` builds `librosterlock`; `include/roster_lock.h` documents
+every call. It's its own crate (the SDK doc put it inside `full`) so Rust
+games depending on `roster-lock` don't build a C library.
+
+- JSON strings for everything structured, opaque handles, `rl_status` +
+  `rl_last_error()`, library-allocated strings released with `rl_free`.
+- **The library's room client:** `rl_pieces_open` + `rl_room_client_start`,
+  then poll `rl_room_client_next_event`. See
+  [`rust/c/examples/room.c`](rust/c/examples/room.c).
+- **The game's own networking:** `rl_relay_urls` / `rl_relay_parse_machines`,
+  then `rl_room_new`, feed frames with `rl_room_handle_frame`, send
+  `rl_room_next_outgoing`, run `rl_room_next_job` jobs with `rl_job_run`
+  on any thread and hand results back with `rl_room_complete_job`.
+- Not yet: plugins, filesystems and piece indexes implemented by the game in C
+  (SDK doc 4.4); the built-in ones are used.
+
+```sh
+cd native/rust && cargo build --release -p roster-lock-c
+cc game.c -Ic/include -Ltarget/release -lrosterlock
 ```
 
 ## The Rust piece store

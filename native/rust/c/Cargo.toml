@@ -1,0 +1,42 @@
+[package]
+name = "roster-lock-c"
+description = "The C interface to the Roster Lock room client: librosterlock and include/roster_lock.h"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# librosterlock.so / .dylib / rosterlock.dll, and the static library. rlib
+# so the tests can call the functions from Rust too.
+name = "rosterlock"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+roster-lock = { path = "../full", default-features = false, features = ["piece-store-sqlite"] }
+serde_json.workspace = true
+getrandom = "0.2"
+
+# The same plugin features as roster-lock; the library has the plugins its
+# build was given.
+[features]
+default = [
+    "relay-client",
+    "untrusted-script-lua",
+    "untrusted-config-json",
+    "download-protocol-http",
+    "download-compression-gzip",
+    "download-archive-tar",
+    "download-archive-zip",
+]
+relay-client = ["roster-lock/relay-client"]
+untrusted-script-lua = ["roster-lock/untrusted-script-lua"]
+untrusted-config-json = ["roster-lock/untrusted-config-json"]
+download-protocol-http = ["roster-lock/download-protocol-http"]
+download-compression-gzip = ["roster-lock/download-compression-gzip"]
+download-archive-tar = ["roster-lock/download-archive-tar"]
+download-archive-zip = ["roster-lock/download-archive-zip"]
+
+[dev-dependencies]
+tempfile = "3"

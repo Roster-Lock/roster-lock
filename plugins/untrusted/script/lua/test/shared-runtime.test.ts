@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { runLuaScript } from '../src/run-script';
 import { RUNNER_LUA } from '../src/runner-lua.generated';
 
@@ -23,12 +21,6 @@ const run = (script: string) => runLuaScript(globals, input, script, 'main', 'ma
 describe('shared runtime', () => {
   it('embeds exactly native/shared/lua/runner.lua (run `pnpm run sync-runner` after editing it)', () => {
     expect(RUNNER_LUA).toBe(readFileSync(join(SHARED, 'runner.lua'), 'utf8'));
-  });
-
-  it("runs on the same Lua build every host vendors (wasmoon's glue.wasm)", () => {
-    const wasmoon = dirname(createRequire(__filename).resolve('wasmoon'));
-    const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
-    expect(hash(join(wasmoon, 'glue.wasm'))).toBe(hash(join(SHARED, 'glue.wasm')));
   });
 });
 

@@ -483,6 +483,18 @@ impl Room {
         }
     }
 
+    /// The relay closed the socket (or it dropped). Before the room has
+    /// completed that's a failure - the relay closes every socket with the
+    /// reason when it fails a room - and after, it's the expected goodbye.
+    pub fn socket_closed(&mut self, reason: &str) {
+        let reason = if reason.is_empty() {
+            "Room websocket closed unexpectedly"
+        } else {
+            reason
+        };
+        self.fail(reason);
+    }
+
     // ------------------------------------------------------------ jobs
 
     /// A RunSelection job's result: the FinalSelection, or why selection failed.

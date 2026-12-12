@@ -9,6 +9,7 @@ pub mod canonical_json;
 pub mod crypto;
 pub mod piece_version;
 pub mod prng;
+pub mod relay;
 pub mod room;
 pub mod script;
 pub mod selection;

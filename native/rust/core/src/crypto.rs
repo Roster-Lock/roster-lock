@@ -23,6 +23,12 @@ pub fn sign(private_key_hex: &str, message: &Value) -> Result<String, Error> {
     Ok(hex::encode(signature.to_bytes()))
 }
 
+/// The public key (hex) for a private key (hex).
+pub fn public_key_hex(private_key_hex: &str) -> Result<String, Error> {
+    let key = SigningKey::from_bytes(&hex_bytes::<32>(private_key_hex, "private key")?);
+    Ok(hex::encode(key.verifying_key().to_bytes()))
+}
+
 /// Whether `signature_hex` is `public_key_hex`'s signature of canonical(message).
 /// Malformed keys or signatures are simply invalid, as in the TS version.
 pub fn verify(public_key_hex: &str, signature_hex: &str, message: &Value) -> bool {

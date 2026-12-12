@@ -503,6 +503,11 @@ impl Room {
         job_id: u64,
         result: Result<Value, Error>,
     ) -> Result<(), Error> {
+        if matches!(self.state, State::Ended) {
+            // The room ended (failed, or the socket closed) while the job
+            // ran; its result has nowhere to go.
+            return Ok(());
+        }
         let State::Selecting {
             request_id,
             job_id: expected,
@@ -536,6 +541,11 @@ impl Room {
         result: Result<Value, Error>,
         now_ms: u64,
     ) -> Result<(), Error> {
+        if matches!(self.state, State::Ended) {
+            // The room ended (failed, or the socket closed) while the job
+            // ran; its result has nowhere to go.
+            return Ok(());
+        }
         let State::Downloading {
             request_id,
             job_id: expected,
@@ -729,5 +739,17 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(error.to_string(), "Invalid Player Indexes");
+    }
+
+    #[test]
+    fn a_job_that_outlives_the_room_is_dropped_quietly() {
+        let mut room = room();
+        room.socket_closed("relay went away");
+        assert!(room.is_finished());
+        room.complete_selection(1, Ok(json!({}))).unwrap();
+        room.complete_download(1, Ok(json!({})), 0).unwrap();
+        // But completing a job while the room is in another live state is
+        // still the caller's mistake.
+        assert!(self::room().complete_selection(1, Ok(json!({}))).is_err());
     }
 }

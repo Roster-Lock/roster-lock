@@ -4,6 +4,7 @@
 //! docs/v2/rust-sdk.md for the design and docs/v2/room-protocol-v1.md for
 //! the protocol it implements.
 
+pub mod bridge;
 pub mod canonical_json;
 pub mod crypto;
 pub mod piece_version;

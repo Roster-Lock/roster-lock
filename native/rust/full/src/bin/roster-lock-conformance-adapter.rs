@@ -93,7 +93,12 @@ fn room_step(room: &mut Room, now_ms: u64) -> Result<Value, Error> {
             RoomEvent::Failed(reason) => json!({ "type": "failed", "reason": reason }),
         })
         .collect();
-    Ok(json!({ "outgoing": room.outgoing(), "events": events }))
+    let outgoing: Vec<String> = room
+        .outgoing()
+        .iter()
+        .map(|frame| frame.to_text())
+        .collect();
+    Ok(json!({ "outgoing": outgoing, "events": events }))
 }
 
 fn field<'a>(input: &'a Value, name: &str) -> Result<&'a Value, Error> {

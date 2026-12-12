@@ -4,6 +4,7 @@
 //! scripts, fetching pieces) - for the caller to run wherever suits it. It
 //! keeps answering pings while a job runs, as long as frames keep coming in.
 
+use crate::bridge::Frame;
 use crate::crypto;
 use crate::selection::check_user_selection;
 use crate::Error;
@@ -146,7 +147,7 @@ pub struct Room {
     state: State,
     last_heard_ms: u64,
     next_job_id: u64,
-    outgoing: VecDeque<String>,
+    outgoing: VecDeque<Frame>,
     events: VecDeque<RoomEvent>,
     jobs: VecDeque<Job>,
     // download-progress throttling: last tick sent per piece, and the newest
@@ -246,8 +247,9 @@ impl Room {
         matches!(self.state, State::Ended)
     }
 
-    /// Frames to send to the relay, oldest first.
-    pub fn outgoing(&mut self) -> Vec<String> {
+    /// Frames to send to the relay, oldest first (`Frame::to_text` for the
+    /// WebSocket).
+    pub fn outgoing(&mut self) -> Vec<Frame> {
         self.outgoing.drain(..).collect()
     }
 
@@ -261,20 +263,15 @@ impl Room {
 
     // ------------------------------------------------------------ frames
 
-    fn send(&mut self, frame: Value) {
-        self.outgoing.push_back(frame.to_string());
+    fn send(&mut self, frame: Frame) {
+        self.outgoing.push_back(frame);
     }
 
     fn respond(&mut self, id: &str, result: Result<Value, Error>) {
-        let frame = match result {
-            Ok(value) => {
-                json!({ "id": id, "messageType": "response", "valueType": "result", "value": value })
-            }
-            Err(error) => {
-                json!({ "id": id, "messageType": "response", "valueType": "error", "value": error.to_string() })
-            }
-        };
-        self.send(frame);
+        self.send(match result {
+            Ok(value) => Frame::result(id, value),
+            Err(error) => Frame::error(id, error.to_string()),
+        });
     }
 
     fn set_state(&mut self, state: State, phase: Option<Phase>) {
@@ -300,27 +297,15 @@ impl Room {
         if self.is_finished() {
             return Err(Error::new("the room has finished"));
         }
-        let frame: Value =
-            serde_json::from_str(text).map_err(|e| Error::new(format!("frame isn't JSON: {e}")))?;
+        let frame = Frame::parse(text)?;
         self.last_heard_ms = now_ms;
-        match frame["messageType"].as_str() {
-            Some("request") => {
-                let id = frame["id"]
-                    .as_str()
-                    .ok_or_else(|| Error::new("request without an id"))?
-                    .to_string();
-                let path = frame["path"].as_str().unwrap_or_default().to_string();
-                self.handle_request(&id, &path, &frame["value"]);
-                Ok(())
-            }
-            Some("event") => {
-                self.handle_event(frame["path"].as_str().unwrap_or_default(), &frame["value"]);
-                Ok(())
-            }
+        match frame {
+            Frame::Request { id, path, value } => self.handle_request(&id, &path, &value),
+            Frame::Event { path, value } => self.handle_event(&path, &value),
             // The machine never sends requests, so there's nothing to match.
-            Some("response") => Ok(()),
-            _ => Err(Error::new("not a protocol message")),
+            Frame::Response { .. } => {}
         }
+        Ok(())
     }
 
     fn handle_request(&mut self, id: &str, path: &str, value: &Value) {
@@ -593,24 +578,20 @@ impl Room {
                 if due {
                     self.progress_pending.remove(&key);
                     self.progress_sent_ms.insert(key, now_ms);
-                    self.send(json!({ "messageType": "event", "path": "download-progress", "value": update }));
+                    self.send(Frame::event("download-progress", update));
                 } else {
                     self.progress_pending.insert(key, update);
                 }
             }
             (_, Some(key)) => {
                 if let Some(pending) = self.progress_pending.remove(&key) {
-                    self.send(json!({ "messageType": "event", "path": "download-progress", "value": pending }));
+                    self.send(Frame::event("download-progress", pending));
                 }
-                self.send(
-                    json!({ "messageType": "event", "path": "download-progress", "value": update }),
-                );
+                self.send(Frame::event("download-progress", update));
             }
             (_, None) => {
                 self.flush_progress(now_ms, true);
-                self.send(
-                    json!({ "messageType": "event", "path": "download-progress", "value": update }),
-                );
+                self.send(Frame::event("download-progress", update));
             }
         }
     }
@@ -632,9 +613,7 @@ impl Room {
         for key in due {
             if let Some(update) = self.progress_pending.remove(&key) {
                 self.progress_sent_ms.insert(key, now_ms);
-                self.send(
-                    json!({ "messageType": "event", "path": "download-progress", "value": update }),
-                );
+                self.send(Frame::event("download-progress", update));
             }
         }
     }
@@ -649,9 +628,7 @@ impl Room {
         }
         self.flush_progress(now_ms, false);
         if now_ms.saturating_sub(self.last_heard_ms) > HEARTBEAT_TIMEOUT_MS {
-            self.send(
-                json!({ "messageType": "event", "path": "error", "value": "Heartbeat Timeout" }),
-            );
+            self.send(Frame::event("error", json!("Heartbeat Timeout")));
             self.fail("Heartbeat Timeout");
         }
     }
@@ -687,8 +664,11 @@ mod tests {
 
     fn sent_progress(room: &mut Room) -> Vec<Value> {
         room.outgoing()
-            .iter()
-            .map(|f| serde_json::from_str::<Value>(f).unwrap()["value"].clone())
+            .into_iter()
+            .map(|frame| match frame {
+                Frame::Event { value, .. } => value,
+                other => panic!("expected an event, got {other:?}"),
+            })
             .collect()
     }
 

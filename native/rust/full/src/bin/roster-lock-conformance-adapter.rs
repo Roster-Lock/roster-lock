@@ -21,6 +21,7 @@ const OPS: &[&str] = &[
     "aesGcmDecrypt",
     "pieceVersion",
     "prng",
+    "runScript",
 ];
 
 fn field<'a>(input: &'a Value, name: &str) -> Result<&'a Value, Error> {
@@ -48,6 +49,19 @@ fn int_field(input: &Value, name: &str) -> Result<i64, Error> {
         .ok_or_else(|| Error::new(format!("\"{name}\" must be an integer")))
 }
 
+fn string_list(value: &Value) -> Result<Vec<String>, Error> {
+    value
+        .as_array()
+        .ok_or_else(|| Error::new("expected an array of strings"))?
+        .iter()
+        .map(|s| {
+            s.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| Error::new("expected strings"))
+        })
+        .collect()
+}
+
 fn purpose_of(purpose: &Value) -> Result<prng::ScriptPurpose<'_>, Error> {
     match str_field(purpose, "type")? {
         "piece-user-validation" => Ok(prng::ScriptPurpose::PieceUserValidation {
@@ -68,7 +82,7 @@ fn handle(op: &str, input: &Value) -> Result<Value, Error> {
             "implementation": concat!("rust (roster-lock ", env!("CARGO_PKG_VERSION"), ")"),
             "protocolVersion": ADAPTER_PROTOCOL_VERSION,
             "ops": OPS,
-            "scriptExtensions": [],
+            "scriptExtensions": [".lua"],
         })),
         "canonicalJson" => Ok(json!(canonical_json::to_string(field(input, "value")?))),
         "sha256Json" => Ok(json!(canonical_json::sha256_hex(field(input, "value")?))),
@@ -153,6 +167,18 @@ fn handle(op: &str, input: &Value) -> Result<Value, Error> {
                 })
                 .collect::<Result<Vec<_>, Error>>()
                 .map(Value::Array)
+        }
+        "runScript" => {
+            let seeds = string_list(field(input, "randomSeeds")?)?;
+            let entry = field(input, "entryScript")?;
+            roster_lock_lua::run_lock_script(
+                field(input, "config")?,
+                field(input, "purpose")?,
+                &seeds,
+                str_field(entry, "src")?,
+                entry.get("method").and_then(Value::as_str),
+            )
+            .map_err(Error::new)
         }
         other => Err(Error::new(format!("unknown op {other}"))),
     }

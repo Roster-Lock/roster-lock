@@ -64,6 +64,74 @@ pub fn run_script(script: &Script, host: Box<dyn LuaHost>) -> Result<Value, Stri
     }
 }
 
+/// The runner's file names: `.lua` scripts, `init.lua` for directories.
+pub const LUA_FILES: roster_lock_core::script::RunnerFiles<'static> =
+    roster_lock_core::script::RunnerFiles {
+        extensions: &[".lua"],
+        directory_files: &["init.lua"],
+    };
+
+impl LuaHost for roster_lock_core::script::ScriptGlobals {
+    fn random_float(&mut self) -> f64 {
+        roster_lock_core::script::ScriptGlobals::random_float(self)
+    }
+    fn random_int(&mut self, min: i64, max: i64) -> Result<i64, String> {
+        roster_lock_core::script::ScriptGlobals::random_int(self, min, max)
+            .map_err(|e| e.to_string())
+    }
+    fn shuffle_indexes(&mut self, length: i64, start: i64) -> Result<String, String> {
+        roster_lock_core::script::ScriptGlobals::shuffle_indexes(self, length, start)
+            .map(|indexes| Value::from(indexes).to_string())
+            .map_err(|e| e.to_string())
+    }
+    fn piece_meta(&mut self, piece_type: &str, piece_id: &str) -> String {
+        roster_lock_core::script::ScriptGlobals::piece_meta(self, piece_type, piece_id).to_string()
+    }
+    fn available_pieces(&mut self, piece_type: &str) -> String {
+        Value::from(roster_lock_core::script::ScriptGlobals::available_pieces(
+            self, piece_type,
+        ))
+        .to_string()
+    }
+    fn require_source(&mut self, path: &str, from_path: &str) -> String {
+        match roster_lock_core::script::ScriptGlobals::require_source(self, path, from_path) {
+            Ok(source) => serde_json::json!({ "ok": true, "source": source.to_json() }).to_string(),
+            Err(error) => {
+                serde_json::json!({ "ok": false, "error": error.to_string() }).to_string()
+            }
+        }
+    }
+    fn log(&mut self, _message: &str) {}
+}
+
+/// Runs the lock's script `entry_src` for `purpose` (a ScriptPurposeInput),
+/// the way plugin-runtime's runUntrustedScript does with the Lua runner.
+pub fn run_lock_script(
+    config: &Value,
+    purpose: &Value,
+    random_seeds: &[String],
+    entry_src: &str,
+    method: Option<&str>,
+) -> Result<Value, String> {
+    let source = config["selection"]["scriptDictionary"][entry_src]["content"]
+        .as_str()
+        .ok_or_else(|| format!("Missing entry script {entry_src}"))?;
+    if !entry_src.ends_with(".lua") {
+        return Err(format!("Cannot run script of type {entry_src}"));
+    }
+    let globals =
+        roster_lock_core::script::ScriptGlobals::new(config, purpose, random_seeds, &LUA_FILES)
+            .map_err(|e| e.to_string())?;
+    let entry_path = roster_lock_core::script::canonical_script_path(entry_src);
+    let script = Script {
+        source,
+        method: method.unwrap_or("main"),
+        entry_path: &entry_path,
+        input_json: &purpose.to_string(),
+    };
+    run_script(&script, Box::new(globals))
+}
+
 // ---------------------------------------------------------------- wasm setup
 
 struct State {

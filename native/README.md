@@ -9,7 +9,7 @@ that join relay rooms themselves instead of going through a match-agent.
 
 | Language | Folder | Status |
 |---|---|---|
-| Rust | [`rust/`](rust/) | passes every deterministic conformance check (canonical JSON, crypto, piece versions, script RNG, Lua scripts, `runSelection`). Next: the room state machine, piece store, download plugins, C ABI |
+| Rust | [`rust/`](rust/) | passes every conformance check (deterministic and room protocol) and completes rooms on a live relay (`relay_client::run_room`). Next: the piece store, download plugins, C ABI |
 
 ## Requirements for every implementation
 
@@ -48,7 +48,8 @@ rust/
     src/untrusted/script/lua     feature untrusted-script-lua
     src/untrusted/config/json    feature untrusted-config-json
     src/download/...             (protocols, compressions, archives: next)
-  full/      roster-lock: bundled I/O; forwards the plugin features, so a game
-             picks plugins at build time, e.g.
+  full/      roster-lock: bundled I/O - relay_client::run_room (feature
+             relay-client: WebSocket, worker threads) - and forwards the
+             plugin features, so a game picks plugins at build time, e.g.
              roster-lock = { default-features = false, features = ["untrusted-script-lua"] }
 ```

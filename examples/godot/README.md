@@ -30,6 +30,7 @@ Needs Rust, Node with pnpm, and Godot 4.6 or later.
 ```sh
 ./setup.sh                          # builds the extension, fetches webrtc-native, installs services
 (cd integration && pnpm services)   # download provider, relay, matchmaker, game coordinator
+#   or, in Docker:  docker compose up --build
 godot --path game                   # once per player - two windows on one machine work
 ```
 

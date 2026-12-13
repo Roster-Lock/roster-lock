@@ -49,6 +49,7 @@ func write_character(id: String, info: Array) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	write_glb(fighter_model(), dir.path_join("model.glb"))
 	write_json(dir.path_join("skin.json"), info[1])
+	profile_image(info[1]).save_png(dir.path_join("profile.png"))
 	var stats: Dictionary = info[2]
 	write_json(dir.path_join("stats.json"), {
 		"name": info[0], "hp": stats.hp, "speed": stats.speed,
@@ -81,6 +82,61 @@ func fighter_model() -> Node3D:
 	add_part(root, "LeftFist", sphere(0.12), Vector3(-0.42, 1.38, 0.42), white)
 	add_part(root, "RightFist", sphere(0.12), Vector3(0.42, 1.38, 0.42), white)
 	return root
+
+# A head-and-shoulders portrait in the character's skin, lit from the upper
+# left with a rim light, on a backdrop that contrasts with the skin (light
+# behind dark skins); see-through skins get stripes behind them to show it.
+func profile_image(skin: Dictionary) -> Image:
+	const SIZE := 160
+	var albedo: Array = skin.albedo
+	var tint := Color(albedo[0], albedo[1], albedo[2])
+	var opacity: float = albedo[3]
+	var metallic: float = skin.get("metallic", 0.0)
+	var image := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var light := Vector3(-0.5, -0.6, 0.65).normalized()
+	var dark_skin := tint.get_luminance() < 0.25
+	for y in SIZE:
+		for x in SIZE:
+			var t := float(y) / SIZE
+			var backdrop: Color
+			if dark_skin:
+				backdrop = Color(0.75, 0.78, 0.85).darkened(0.25 * t)
+			else:
+				backdrop = tint.darkened(0.55 + 0.3 * t).lerp(Color(0.12, 0.13, 0.18), 0.45)
+			if opacity < 1.0 and (x + y) / 12 % 2 == 0:
+				backdrop = backdrop.lightened(0.25)
+			var color := backdrop
+			# Head (a sphere), shoulders (a squashed sphere cut off at the bottom).
+			var shape := _portrait_normal(x, y)
+			if shape != Vector3.ZERO:
+				var diffuse := maxf(0.0, shape.dot(light))
+				var lit := tint * (0.35 + 0.75 * diffuse)
+				var reflected := (2.0 * shape.dot(light) * shape - light).normalized()
+				var specular := pow(maxf(0.0, reflected.z), 24.0) * (0.25 + 0.9 * metallic)
+				lit = lit.lightened(specular)
+				color = backdrop.lerp(lit, opacity) if opacity < 1.0 else lit
+				# Rim light: edges catch the light, so dark skins keep a silhouette.
+				color = color.lightened((0.7 if opacity < 1.0 else 0.35) * pow(1.0 - shape.z, 4.0))
+			# A thin frame.
+			if x < 3 or y < 3 or x >= SIZE - 3 or y >= SIZE - 3:
+				color = tint.lightened(0.3)
+			color.a = 1.0
+			image.set_pixel(x, y, color)
+	return image
+
+# The surface normal of the portrait's shapes at a pixel, or zero outside them.
+func _portrait_normal(x: int, y: int) -> Vector3:
+	var head := Vector2(x - 80, y - 54) / 30.0
+	if head.length() < 1.0:
+		return Vector3(head.x, head.y, sqrt(1.0 - head.length_squared()))
+	# The neck: a short cylinder joining head and shoulders.
+	var across := (x - 80) / 12.0
+	if absf(across) < 1.0 and y >= 78 and y <= 106:
+		return Vector3(across, 0.0, sqrt(1.0 - across * across))
+	var body := Vector2((x - 80) / 64.0, (y - 156) / 56.0)
+	if body.length() < 1.0:
+		return Vector3(body.x, body.y, sqrt(1.0 - body.length_squared())).normalized()
+	return Vector3.ZERO
 
 # ------------------------------------------------------------ stages
 

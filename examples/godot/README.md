@@ -8,6 +8,8 @@ Roster Lock game needs, running locally.
   spark, frost, chrome), each with HP, speed, three attacks and three sounds;
   3 stages (training grounds, city street, forest). Pieces already on this
   machine are marked, and picking a downloaded fighter plays its select sound.
+  Each fighter's portrait (`profile.png`) is also embedded in the lock as
+  `humanInfo.image`, so the select screen shows it before anything downloads.
 - **Match:** the matchmaker pairs the first two players waiting.
 - **Prepare:** the Roster Lock room runs (selections committed, revealed,
   validated, the stage drawn from both players' picks), every machine
@@ -64,3 +66,5 @@ godot --headless --path game --script res://tests/compile_all.gd
 godot --headless --path game --script res://tools/generate_pieces.gd
 cd integration && pnpm build-lock
 ```
+
+`pnpm test` fails if `roster-lock.json` no longer matches `pieces/`.

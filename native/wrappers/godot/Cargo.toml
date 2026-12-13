@@ -3,7 +3,7 @@ name = "roster-lock-godot"
 description = "Roster Lock for Godot 4: a GDExtension over the roster-lock crate"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.94"
 publish = false
 
 # Its own workspace: cargo workspaces can't reach outside their folder, and
@@ -14,8 +14,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# godot 0.5 needs Rust 1.94; 0.4 builds against an older Godot API, which
-# newer Godot (4.8 included) loads.
-godot = "0.4.5"
+# Builds against the Godot 4.6 API (gdext 0.5's default); Godot 4.6 and later load it.
+godot = "0.5"
 roster-lock = { path = "../../rust/full" }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

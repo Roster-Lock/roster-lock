@@ -100,7 +100,7 @@ pub fn json_to_variant(value: &Value) -> Variant {
         Value::Object(fields) => {
             let mut dictionary = VarDictionary::new();
             for (key, item) in fields {
-                dictionary.set(GString::from(key.as_str()), json_to_variant(item));
+                dictionary.set(&GString::from(key.as_str()).to_variant(), &json_to_variant(item));
             }
             dictionary.to_variant()
         }

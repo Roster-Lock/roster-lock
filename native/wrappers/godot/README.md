@@ -56,7 +56,11 @@ points the paths at the libraries it ships. The live-relay test in
 `core/machine-conformance` runs `project/tests/room.gd` as one machine of a
 room.
 
-**Known issue:** gdext 0.4 with Godot 4.8 can crash *on exit* the first time a
-project is imported headless (`--import`), after the import has finished; later
-runs are fine. It happens with any gdext 0.4 extension that registers a class.
-gdext 0.5 may fix it but needs Rust 1.94 (this workspace builds with 1.88).
+Built with gdext 0.5 against the Godot 4.6 API, so it loads in Godot 4.6 and
+later (tested in 4.8). Needs Rust 1.94 or newer.
+
+**Known issue:** Godot 4.8 crashes *on exit* the first time a project with a
+gdext extension is imported headless (`--import`), after the import has
+finished; later runs are fine. It happens with any gdext extension that
+registers a class (an empty one with a single trivial Node class does it),
+with gdext 0.4 and 0.5 alike, so it's upstream of this wrapper.

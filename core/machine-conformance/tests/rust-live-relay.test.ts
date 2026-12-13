@@ -119,9 +119,9 @@ type Outcome = { ok: true, finalSelection: unknown, downloadResults: unknown } |
 type Join = { lock: RosterLockV1Config, piecesFolder: string };
 
 // Godot ($GODOT, ~/.local/bin/godot or godot on PATH) with the extension
-// built, or undefined. The project is imported once first: with gdext 0.4 a
-// project's first headless import can crash on exit after finishing, so its
-// exit status is ignored.
+// built, or undefined. The project is imported once first: Godot 4.8 can
+// crash on exit after a gdext project's first headless import (see the
+// wrapper's README), so its exit status is ignored.
 function prepareGodot(): string | undefined {
   const candidates = [process.env.GODOT, join(homedir(), ".local/bin/godot"), "godot"].filter(Boolean) as Array<string>;
   const godot = candidates.find((candidate) => {

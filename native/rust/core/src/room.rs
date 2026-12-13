@@ -84,6 +84,31 @@ pub enum RoomEvent {
     Failed(String),
 }
 
+impl RoomEvent {
+    /// The event as JSON, as the C interface and engine wrappers hand it on:
+    /// `{"type":"phase","phase":...}`, `{"type":"peer-download","update":...}`,
+    /// `{"type":"completed","finalSelection":...,"downloadResults":...}` or
+    /// `{"type":"failed","reason":...}`.
+    pub fn to_json(&self) -> Value {
+        match self {
+            RoomEvent::Phase(phase) => json!({ "type": "phase", "phase": phase.name() }),
+            RoomEvent::PeerDownload(update) => json!({ "type": "peer-download", "update": update }),
+            RoomEvent::Completed {
+                final_selection,
+                download_results,
+            } => {
+                json!({ "type": "completed", "finalSelection": final_selection, "downloadResults": download_results })
+            }
+            RoomEvent::Failed(reason) => json!({ "type": "failed", "reason": reason }),
+        }
+    }
+
+    /// Whether this is the room's last event.
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, RoomEvent::Completed { .. } | RoomEvent::Failed(_))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job {
     /// Run `selection::run_selection(lock, game_controlled, user_inputs)`.

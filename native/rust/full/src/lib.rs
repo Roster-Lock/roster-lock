@@ -89,6 +89,35 @@ pub fn open_piece_store(
     ))
 }
 
+/// open_piece_store from the JSON options games pass:
+/// `{"piecesFolder", "bundledFolders"?: [...], "staleClaimSeconds"?}`.
+/// `resolve` turns each folder string into a path (an engine wrapper maps
+/// its own paths, like Godot's `user://`, here).
+#[cfg(feature = "piece-store-sqlite")]
+pub fn open_piece_store_from_json(
+    options: &serde_json::Value,
+    resolve: impl Fn(&str) -> std::path::PathBuf,
+) -> Result<roster_lock_core::pieces::LocalPieceStore, roster_lock_core::Error> {
+    use roster_lock_core::Error;
+    let folder = options["piecesFolder"]
+        .as_str()
+        .ok_or_else(|| Error::new("the pieces options need piecesFolder"))?;
+    let bundled: Vec<std::path::PathBuf> = options["bundledFolders"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(&resolve)
+        .collect();
+    let bundled: Vec<&std::path::Path> = bundled.iter().map(|p| p.as_path()).collect();
+    let stale = options["staleClaimSeconds"]
+        .as_f64()
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(std::time::Duration::from_secs_f64)
+        .unwrap_or(sqlite_index::DEFAULT_STALE_AFTER);
+    open_piece_store(&resolve(folder), &bundled, stale)
+}
+
 /// A fresh random 12-byte AES-GCM IV from the OS.
 pub fn random_iv() -> [u8; 12] {
     let mut iv = [0u8; 12];

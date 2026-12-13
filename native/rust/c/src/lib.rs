@@ -20,7 +20,6 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// Bumped on any incompatible change to roster_lock.h.
@@ -100,21 +99,6 @@ fn random<const N: usize>() -> Result<[u8; N], Error> {
     let mut bytes = [0u8; N];
     getrandom::getrandom(&mut bytes).map_err(|e| Error::new(format!("no OS randomness: {e}")))?;
     Ok(bytes)
-}
-
-/// The JSON a room event crosses as.
-pub fn event_json(event: &RoomEvent) -> Value {
-    match event {
-        RoomEvent::Phase(phase) => json!({ "type": "phase", "phase": phase.name() }),
-        RoomEvent::PeerDownload(update) => json!({ "type": "peer-download", "update": update }),
-        RoomEvent::Completed {
-            final_selection,
-            download_results,
-        } => {
-            json!({ "type": "completed", "finalSelection": final_selection, "downloadResults": download_results })
-        }
-        RoomEvent::Failed(reason) => json!({ "type": "failed", "reason": reason }),
-    }
 }
 
 // ---------------------------------------------------------------- basics
@@ -214,22 +198,7 @@ pub struct RlPieces {
 pub extern "C" fn rl_pieces_open(options_json: *const c_char, out: *mut *mut RlPieces) -> RlStatus {
     status(|| {
         let options = json_arg(options_json, "options_json")?;
-        let folder = options["piecesFolder"]
-            .as_str()
-            .ok_or_else(|| Error::new("options need piecesFolder"))?;
-        let bundled: Vec<&Path> = options["bundledFolders"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(Path::new)
-            .collect();
-        let stale = options["staleClaimSeconds"]
-            .as_f64()
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .map(std::time::Duration::from_secs_f64)
-            .unwrap_or(roster_lock::sqlite_index::DEFAULT_STALE_AFTER);
-        let store = roster_lock::open_piece_store(Path::new(folder), &bundled, stale)?;
+        let store = roster_lock::open_piece_store_from_json(&options, |path: &str| path.into())?;
         put(
             out,
             RlPieces {
@@ -256,15 +225,12 @@ pub unsafe extern "C" fn rl_pieces_free(pieces: *mut RlPieces) {
 ))]
 mod client {
     use super::*;
-    use roster_lock::relay_client::{default_script_runners, run_room_until, RoomRequest};
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::mpsc;
+    use roster_lock::relay_client::{default_script_runners, spawn_room, RoomHandle, RoomRequest};
     use std::time::Duration;
 
     /// A room run by the library on its own thread.
     pub struct RlRoomClient {
-        events: mpsc::Receiver<Value>,
-        cancelled: Arc<AtomicBool>,
+        room: RoomHandle,
     }
 
     /// request: `{relayUrl, roomId, privateKey, playerSelections, lock,
@@ -276,52 +242,10 @@ mod client {
         out: *mut *mut RlRoomClient,
     ) -> RlStatus {
         status(|| {
-            let request = json_arg(request_json, "request_json")?;
-            let field = |name: &str| {
-                request[name]
-                    .as_str()
-                    .map(str::to_string)
-                    .ok_or_else(|| Error::new(format!("request needs {name}")))
-            };
-            let request = RoomRequest {
-                relay_url: field("relayUrl")?,
-                room_id: field("roomId")?,
-                private_key_hex: field("privateKey")?,
-                player_selections: request["playerSelections"].clone(),
-                lock: request["lock"].clone(),
-                game_controlled: request.get("gameControlled").cloned().unwrap_or(json!({})),
-            };
+            let request = RoomRequest::from_json(&json_arg(request_json, "request_json")?)?;
             let store: Arc<Mutex<dyn PieceStore>> = handle(pieces, "pieces")?.store.clone();
-            let (send, events) = mpsc::channel();
-            let cancelled = Arc::new(AtomicBool::new(false));
-            let stop = cancelled.clone();
-            std::thread::spawn(move || {
-                let mut ended = false;
-                let outcome = catch_unwind(AssertUnwindSafe(|| {
-                    run_room_until(
-                        &request,
-                        default_script_runners(),
-                        store,
-                        |event| {
-                            ended |=
-                                matches!(event, RoomEvent::Completed { .. } | RoomEvent::Failed(_));
-                            let _ = send.send(event_json(event));
-                        },
-                        &stop,
-                    )
-                }));
-                // Failures before the room started (unreachable relay, bad
-                // input) and cancellation still end with a "failed" event.
-                if !ended {
-                    let reason = match outcome {
-                        Ok(Err(error)) => error.to_string(),
-                        Ok(Ok(_)) => "the room ended without a result".into(),
-                        Err(_) => "roster-lock panicked".into(),
-                    };
-                    let _ = send.send(json!({ "type": "failed", "reason": reason }));
-                }
-            });
-            put(out, RlRoomClient { events, cancelled })
+            let room = spawn_room(request, default_script_runners(), store);
+            put(out, RlRoomClient { room })
         })
     }
 
@@ -339,14 +263,13 @@ mod client {
                 return false;
             };
             let event = if timeout_ms == 0 {
-                client.events.try_recv().ok()
+                client.room.try_event()
             } else {
                 client
-                    .events
-                    .recv_timeout(Duration::from_millis(timeout_ms as u64))
-                    .ok()
+                    .room
+                    .wait_event(Duration::from_millis(timeout_ms as u64))
             };
-            event.is_some_and(|event| give(out_json, event.to_string()).is_ok())
+            event.is_some_and(|event| give(out_json, event.to_json().to_string()).is_ok())
         })
     }
 
@@ -355,10 +278,7 @@ mod client {
     #[no_mangle]
     pub unsafe extern "C" fn rl_room_client_free(client: *mut RlRoomClient) {
         if !client.is_null() {
-            guarded((), || {
-                let client = unsafe { Box::from_raw(client) };
-                client.cancelled.store(true, Ordering::SeqCst);
-            });
+            guarded((), || drop(unsafe { Box::from_raw(client) }));
         }
     }
 }
@@ -385,7 +305,7 @@ impl RlRoom {
         self.outgoing
             .extend(self.room.outgoing().iter().map(|f| f.to_text()));
         self.events
-            .extend(self.room.events().iter().map(event_json));
+            .extend(self.room.events().iter().map(RoomEvent::to_json));
         self.jobs.extend(self.room.jobs());
     }
 }

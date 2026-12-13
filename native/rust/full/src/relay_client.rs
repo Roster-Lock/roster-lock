@@ -28,6 +28,8 @@ pub use roster_lock_core::pieces::PieceStore;
 pub use crate::default_script_runners;
 pub use crate::ScriptRunners;
 
+/// What run_room needs. From JSON (RoomRequest::from_json):
+/// `{relayUrl, roomId, privateKey, playerSelections, lock, gameControlled?}`.
 pub struct RoomRequest {
     /// `http(s)://` base URL of the relay.
     pub relay_url: String,
@@ -38,6 +40,34 @@ pub struct RoomRequest {
     pub player_selections: Value,
     pub lock: Value,
     pub game_controlled: Value,
+}
+
+impl RoomRequest {
+    /// Reads the JSON form. `lock` may also be the lock's JSON text.
+    pub fn from_json(request: &Value) -> Result<RoomRequest, Error> {
+        let field = |name: &str| {
+            request[name]
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| Error::new(format!("the room request needs {name}")))
+        };
+        let lock = match &request["lock"] {
+            Value::String(text) => serde_json::from_str(text)
+                .map_err(|e| Error::new(format!("the lock isn't JSON: {e}")))?,
+            lock => lock.clone(),
+        };
+        Ok(RoomRequest {
+            relay_url: field("relayUrl")?,
+            room_id: field("roomId")?,
+            private_key_hex: field("privateKey")?,
+            player_selections: request["playerSelections"].clone(),
+            lock,
+            game_controlled: request
+                .get("gameControlled")
+                .cloned()
+                .unwrap_or(Value::Object(Default::default())),
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -235,4 +265,72 @@ pub fn run_room_until(
             }
         }
     }
+}
+
+/// A room running on its own thread (spawn_room). Poll it for events; the
+/// last is always RoomEvent::Completed or RoomEvent::Failed. Dropping it
+/// cancels a room still running.
+pub struct RoomHandle {
+    events: mpsc::Receiver<RoomEvent>,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl RoomHandle {
+    /// The next event, if one is waiting.
+    pub fn try_event(&self) -> Option<RoomEvent> {
+        self.events.try_recv().ok()
+    }
+
+    /// The next event, waiting up to `timeout`.
+    pub fn wait_event(&self, timeout: std::time::Duration) -> Option<RoomEvent> {
+        self.events.recv_timeout(timeout).ok()
+    }
+
+    /// Stops the room (it fails for every machine). Its last event is then
+    /// Failed("cancelled").
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+}
+
+impl Drop for RoomHandle {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+/// run_room on a new thread. Failures before the room starts (an
+/// unreachable relay, a bad request) still end in a Failed event.
+pub fn spawn_room(
+    request: RoomRequest,
+    scripts: ScriptRunners,
+    pieces: Arc<Mutex<dyn PieceStore>>,
+) -> RoomHandle {
+    let (send, events) = mpsc::channel();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let stop = cancelled.clone();
+    std::thread::spawn(move || {
+        let mut ended = false;
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_room_until(
+                &request,
+                scripts,
+                pieces,
+                |event| {
+                    ended |= event.is_terminal();
+                    let _ = send.send(event.clone());
+                },
+                &stop,
+            )
+        }));
+        if !ended {
+            let reason = match outcome {
+                Ok(Err(error)) => error.to_string(),
+                Ok(Ok(_)) => "the room ended without a result".into(),
+                Err(_) => "roster-lock panicked".into(),
+            };
+            let _ = send.send(RoomEvent::Failed(reason));
+        }
+    });
+    RoomHandle { events, cancelled }
 }

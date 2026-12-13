@@ -1,3 +1,10 @@
+// Imports stay at the top: compiled to CommonJS they run in file order, and
+// COORDINATOR_API_KEY below needs SIGNATURE at load time.
+import { RingDeque, SIGNATURE } from '@roster-lock/utils';
+import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
+import { CreateRoomBody } from './types';
+import { getSignatureKeys } from './globals/signature-keys';
+
 
 function getEnv(name: string): string {
   const value = process.env[name];
@@ -30,7 +37,6 @@ async function roomCoordinator(match: MatchInfo){
 }
 
 
-import { RingDeque } from '@roster-lock/utils';
 
 type User = {
   machineId: string;
@@ -224,10 +230,6 @@ export class MatchmakingQueue {
 
 
 
-import { CreateRoomBody } from './types';
-import { SIGNATURE } from '@roster-lock/utils';
-import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
-import { getSignatureKeys } from './globals/signature-keys';
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 

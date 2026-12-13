@@ -1,0 +1,96 @@
+# The Godot example's services in Docker, on the ports the game defaults to.
+#   docker compose up --build        (then: godot --path game, once per player)
+# integration's `pnpm services` runs the same four services as local
+# processes instead - quicker to start, and what the tests use.
+name: godot-example
+
+networks:
+  roster-lock:
+    driver: bridge
+
+services:
+  download-provider:
+    build:
+      context: ../..
+      dockerfile: examples/services/download-provider/folder-tar/Dockerfile
+    ports:
+      - "7442:80"
+    environment:
+      - PORT=80
+      - PIECES_DIR=/pieces
+    volumes:
+      - ./pieces:/pieces:ro
+    networks: [roster-lock]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Its admin login (hello / world) and JWT secret are the example values in
+  # core/relay-server/cloudflare/wrangler.toml.
+  relay:
+    build:
+      context: ../..
+      dockerfile: core/relay-server/cloudflare/Dockerfile
+    ports:
+      - "7443:80"
+    environment:
+      - PORT=80
+      - ENVIRONMENT=development
+    networks: [roster-lock]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/api/v1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  game-coordinator:
+    build:
+      context: ../..
+      dockerfile: examples/services/game-coordinator/webrtc/Dockerfile
+    ports:
+      - "7445:80"
+    environment:
+      - PORT=80
+      - NODE_ENV=development
+      # Example-only key shared with the matchmaker, not a real secret.
+      - COORDINATOR_API_KEY=0000000000000000000000000000000000000000000000000000000000000000
+    networks: [roster-lock]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  matchmaker:
+    build:
+      context: ../..
+      dockerfile: examples/services/matchmaker/hardcode-quick/Dockerfile
+    ports:
+      - "7444:80"
+    environment:
+      - PORT=80
+      - NODE_ENV=development
+      - LOCK_FILE=/config/roster-lock.json
+      - RELAY_SERVER_URL=http://relay:80
+      # What games are told: the relay as they reach it.
+      - PUBLIC_RELAY_SERVER_URL=http://localhost:7443
+      - GAME_COORDINATOR_URL=http://game-coordinator:80
+      - COORDINATOR_API_KEY=0000000000000000000000000000000000000000000000000000000000000000
+      # Registers itself with the relay at startup.
+      - RELAY_ADMIN_USERNAME=hello
+      - RELAY_ADMIN_PASSWORD=world
+    volumes:
+      - ./roster-lock.json:/config/roster-lock.json:ro
+    networks: [roster-lock]
+    depends_on:
+      relay:
+        condition: service_healthy
+      game-coordinator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

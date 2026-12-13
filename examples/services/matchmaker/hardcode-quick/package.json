@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/matchmaker-hardcode-quick",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Quick-match matchmaker for one hard-coded roster lock: pairs the first two machines waiting and creates their relay room",
   "main": "dist/index.js",

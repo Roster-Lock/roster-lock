@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/matchmaker-custom-quick",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Quick-match matchmaker that queues each player with their own roster lock: pairs the first two machines waiting on the same lock and creates their relay room",
   "main": "dist/index.js",

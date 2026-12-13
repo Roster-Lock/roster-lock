@@ -16,10 +16,19 @@ fn compiler() -> Option<String> {
         .then_some(cc)
 }
 
-/// target/<profile>, where cargo put librosterlock next to the test's deps.
+/// target/<profile>, where cargo put librosterlock: the nearest folder above
+/// this test binary that holds it (cargo has put test binaries in deps/ and,
+/// since, in build/<crate>/<hash>/out/).
 fn library_dir() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
-    exe.parent().unwrap().parent().unwrap().to_path_buf()
+    exe.ancestors()
+        .find(|dir| {
+            ["librosterlock.so", "librosterlock.dylib", "rosterlock.dll"]
+                .iter()
+                .any(|name| dir.join(name).exists())
+        })
+        .expect("librosterlock wasn't built next to the tests")
+        .to_path_buf()
 }
 
 fn build(cc: &str, source: &str, out: &Path) {

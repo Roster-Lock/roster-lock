@@ -46,8 +46,11 @@ function keepAliveUntilSignal(): Promise<never> {
 
 export async function dockerComposeUp(){
   console.log("Starting docker compose services (download-provider, relay-room, match-maker, game-coordinator)...");
+  // --build: without it, compose reuses whatever images were built last, so
+  // runs silently test stale service code (a matchmaker crash and a webhook
+  // schema mismatch both hid that way). Unchanged images rebuild from cache.
   const composeExit = await runToCompletion(
-    "docker-compose", "docker", ["compose", "up", "-d", /* "--build", */ "--wait"], { cwd: FULL_LOCAL_DIR }
+    "docker-compose", "docker", ["compose", "up", "-d", "--build", "--wait"], { cwd: FULL_LOCAL_DIR }
   );
   if(composeExit !== 0) throw new Error("docker compose up failed");
 }

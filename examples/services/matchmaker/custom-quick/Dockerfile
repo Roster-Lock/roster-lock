@@ -19,19 +19,19 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY core/utils/package.json core/utils/
 COPY core/room-utils/package.json core/room-utils/
-COPY examples/full-local/services/matchmaking/package.json examples/full-local/services/matchmaking/
+COPY examples/services/matchmaker/custom-quick/package.json examples/services/matchmaker/custom-quick/
 
-RUN pnpm install --filter @roster-lock/matchmaking-example... --frozen-lockfile --ignore-scripts
+RUN pnpm install --filter @roster-lock/matchmaker-custom-quick... --frozen-lockfile --ignore-scripts
 
 # Copy source code
 COPY core/utils/ core/utils/
 COPY core/room-utils/ core/room-utils/
-COPY examples/full-local/services/matchmaking/ examples/full-local/services/matchmaking/
+COPY examples/services/matchmaker/custom-quick/ examples/services/matchmaker/custom-quick/
 
 # Build @roster-lock/utils/room-utils and the service itself, in dependency order
-RUN pnpm --filter @roster-lock/matchmaking-example... run build
+RUN pnpm --filter @roster-lock/matchmaker-custom-quick... run build
 
-WORKDIR /app/examples/full-local/services/matchmaking
+WORKDIR /app/examples/services/matchmaker/custom-quick
 
 # Expose port
 EXPOSE 80

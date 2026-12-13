@@ -1,8 +1,8 @@
 {
-  "name": "@roster-lock/matchmaking-example",
+  "name": "@roster-lock/matchmaker-custom-quick",
   "version": "1.0.0",
   "private": true,
-  "description": "Simple queue-based matchmaking service for roster-lock",
+  "description": "Quick-match matchmaker that queues each player with their own roster lock: pairs the first two machines waiting on the same lock and creates their relay room",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",

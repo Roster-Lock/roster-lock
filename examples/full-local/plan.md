@@ -41,7 +41,7 @@
 - Download Service
   - file location - examples/full-local/services/download
 - Matchmaking Service
-  - file location - examples/full-local/services/matchmaking
+  - file location - examples/services/matchmaker/custom-quick
 - Relay Room Service
   - file location - core/relay-server 
 - Game Service

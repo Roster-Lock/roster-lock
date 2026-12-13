@@ -25,6 +25,6 @@ Timestamps may be up to 10 seconds old.
 | `RELAY_ADMIN_USERNAME`, `RELAY_ADMIN_PASSWORD`, `MATCHMAKER_NAME` | optional: register with the relay at startup |
 
 **Note:** the queue (`src/queue.ts`) started as a copy of
-`examples/full-local/services/matchmaking`'s, which takes each player's lock
+`examples/services/matchmaker/custom-quick`'s, which takes each player's lock
 from their join request instead. The two are kept separate for now; a fix to
 one queue likely belongs in the other.

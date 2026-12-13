@@ -74,9 +74,9 @@ examples/full-local/game/
 
 To test the full matchmaking flow, you need:
 
-1. **Matchmaking Service** (from `examples/full-local/services/matchmaking`)
+1. **Matchmaking Service** (from `examples/services/matchmaker/custom-quick`)
    ```bash
-   cd examples/full-local/services/matchmaking
+   cd examples/services/matchmaker/custom-quick
    npm run dev
    ```
 

@@ -93,7 +93,7 @@ services:
   game-coordinator:
     build:
       context: ../..
-      dockerfile: examples/full-local/services/game-server/Dockerfile
+      dockerfile: examples/services/game-coordinator/webrtc/Dockerfile
     ports:
       - "7345:80"
     environment:

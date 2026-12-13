@@ -132,8 +132,8 @@ cd services/matchmaking
 npm install
 npm run dev
 
-# Game Server
-cd services/game-server
+# Game Server (shared: examples/services/game-coordinator/webrtc)
+cd ../services/game-coordinator/webrtc
 npm install
 npm run dev
 ```

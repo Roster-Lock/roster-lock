@@ -45,7 +45,7 @@
 - Relay Room Service
   - file location - core/relay-server 
 - Game Service
-  - file location - examples/full-local/services/game-server
+  - file location - examples/services/game-coordinator/webrtc
 
 
 

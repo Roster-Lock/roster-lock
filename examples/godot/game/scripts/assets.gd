@@ -25,6 +25,26 @@ static func model(path: String) -> Node3D:
 		return null
 	return document.generate_scene(state)
 
+# A piece's picture from the lock (humanInfo.image, a "data:image/<type>;
+# base64,..." URI) - there before the piece is downloaded. null if none.
+static func portrait(piece: Dictionary) -> Texture2D:
+	var uri: String = piece.humanInfo.get("image", "")
+	var comma := uri.find(",")
+	if not uri.begins_with("data:image/") or comma < 0:
+		return null
+	var bytes := Marshalls.base64_to_raw(uri.substr(comma + 1))
+	var image := Image.new()
+	var error := ERR_FILE_UNRECOGNIZED
+	if uri.begins_with("data:image/png"):
+		error = image.load_png_from_buffer(bytes)
+	elif uri.begins_with("data:image/jpeg"):
+		error = image.load_jpg_from_buffer(bytes)
+	elif uri.begins_with("data:image/webp"):
+		error = image.load_webp_from_buffer(bytes)
+	elif uri.begins_with("data:image/svg"):
+		error = image.load_svg_from_buffer(bytes)
+	return ImageTexture.create_from_image(image) if error == OK else null
+
 # Everything the fight needs from a character piece.
 static func character(lock: Dictionary, id: String) -> Dictionary:
 	var stats: Dictionary = read_json(file(lock, "character", id, "stats"))

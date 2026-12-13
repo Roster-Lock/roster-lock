@@ -14,7 +14,8 @@ extends Node
 
 const SCREENS := {
 	"boot": "res://scripts/screens/boot.gd",
-	"select": "res://scripts/screens/select.gd",
+	"characters": "res://scripts/screens/characters.gd",
+	"stages": "res://scripts/screens/stages.gd",
 	"waiting": "res://scripts/screens/waiting.gd",
 	"prepare": "res://scripts/screens/prepare.gd",
 	"fight": "res://scripts/screens/fight.gd",

@@ -24,4 +24,4 @@ func fetch() -> void:
 	Game.lock = reply.data.lock
 	Game.roster_hash = reply.data.rosterConfigHash
 	Game.say("roster: %d characters, %d stages" % [Game.lock.rosters.character.size(), Game.lock.rosters.stage.size()])
-	Game.go("select")
+	Game.go("characters")

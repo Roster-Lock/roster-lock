@@ -93,7 +93,7 @@ func finish(problem: String) -> void:
 		"history": history.map(func(h): return h.choices),
 	})
 	if not Game.autoplay:
-		var again := UI.button("Play again", func(): Game.go("select"), 24)
+		var again := UI.button("Play again", func(): Game.go("characters"), 24)
 		again.position = Vector2(560, 360)
 		$Hud.add_child(again)
 

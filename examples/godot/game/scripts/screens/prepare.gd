@@ -187,4 +187,4 @@ func _fail(reason: String) -> void:
 	if Game.autoplay:
 		Game.fail(reason)
 	else:
-		load_status.get_parent().add_child(UI.button("Back to selection", func(): Game.go("select")))
+		load_status.get_parent().add_child(UI.button("Back to selection", func(): Game.go("characters")))

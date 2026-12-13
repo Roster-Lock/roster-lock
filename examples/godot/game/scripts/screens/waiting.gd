@@ -57,7 +57,7 @@ func cancel() -> void:
 		"service": "leave-queue", "rosterConfigHash": Game.roster_hash, "publicKey": key.public_key()})
 	await Http.json(self, HTTPClient.METHOD_POST, Game.matchmaker_url + "/leave", {
 		"rosterConfigHash": Game.roster_hash, "publicKey": key.public_key(), "signature": signature})
-	Game.go("select")
+	Game.go("characters")
 
 func _fail(reason: String) -> void:
 	status.text = reason

@@ -8,6 +8,7 @@
 #   --autoplay           pick, queue and fight without input; prints the
 #                        result as "RESULT {json}" and quits (used by tests)
 #   --character=ID --stage=ID   autoplay's picks (default: random)
+#   --leave-at-turn=N    autoplay leaves the match at turn N (tests)
 #   --screenshots=FOLDER  saves a PNG of each screen (and every few seconds of
 #                        the fight) there - for checking the UI without watching
 extends Node
@@ -53,10 +54,23 @@ func _ready() -> void:
 		Engine.max_fps = 60
 	# A fresh machine key per run, so two copies on one computer are two
 	# machines. A real game would save key.private_key() and reload it.
+	get_tree().auto_accept_quit = false
 	key = RosterLockMachineKey.generate()
 	var error := pieces.open({"piecesFolder": args.get("pieces", "user://pieces")})
 	if error != "":
 		fail("couldn't open the pieces folder: " + error)
+
+# Closing the window leaves whatever the player is in properly - the queue,
+# the room, the match - before quitting. A screen does that in leave().
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
+func _quit() -> void:
+	var screen: Node = main.current if main else null
+	if screen and screen.has_method("leave"):
+		await screen.leave()
+	get_tree().quit()
 
 func go(screen: String) -> void:
 	var node: Node = load(SCREENS[screen]).new()

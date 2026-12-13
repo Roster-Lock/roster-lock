@@ -51,13 +51,17 @@ func run() -> void:
 			return
 
 func cancel() -> void:
+	await leave()
+	Game.go("characters")
+
+# Takes this machine out of the queue.
+func leave() -> void:
 	cancelled = true
 	var key := Game.key
 	var signature := key.sign_service_request({
 		"service": "leave-queue", "rosterConfigHash": Game.roster_hash, "publicKey": key.public_key()})
 	await Http.json(self, HTTPClient.METHOD_POST, Game.matchmaker_url + "/leave", {
 		"rosterConfigHash": Game.roster_hash, "publicKey": key.public_key(), "signature": signature})
-	Game.go("characters")
 
 func _fail(reason: String) -> void:
 	status.text = reason

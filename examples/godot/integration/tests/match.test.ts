@@ -27,24 +27,43 @@ const ready = godot
 
 type Result = {
   ok: boolean, error: string, winner: string, turns: number, hp: Record<string, number>,
+  forfeit?: boolean, left?: boolean, reason?: string,
   characters: Array<string>, stage: string, history: Array<Array<string>>, origins: Record<string, string>,
 };
 
-function play(name: string, piecesFolder: string, picks: { character: string, stage: string }): Promise<Result> {
+type PlayOptions = {
+  args?: Array<string>,
+  // Kills the process (no goodbye - like a crash) once its output contains this.
+  killWhen?: string,
+};
+
+// Resolves with the game's RESULT, or null if it was killed.
+function play(
+  name: string, piecesFolder: string, picks: { character: string, stage: string }, options: PlayOptions = {},
+): Promise<Result> {
   return new Promise((resolve, reject) => {
     const child = spawn(godot!, [
       "--headless", "--path", GAME_DIR, "--",
       "--autoplay", `--name=${name}`, `--pieces=${piecesFolder}`,
       `--character=${picks.character}`, `--stage=${picks.stage}`,
+      ...(options.args ?? []),
     ], { stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
-    child.stdout.on("data", (chunk) => { output += chunk; });
+    let killed = false;
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+      if (options.killWhen && !killed && output.includes(options.killWhen)) {
+        killed = true;
+        child.kill("SIGKILL");
+      }
+    });
     child.stderr.on("data", (chunk) => { output += chunk; });
     const timer = setTimeout(() => child.kill(), 110_000);
     child.on("exit", () => {
       clearTimeout(timer);
       const line = output.split("\n").find((l) => l.startsWith("RESULT "));
-      if (line) resolve(JSON.parse(line.slice("RESULT ".length)));
+      if (killed) resolve(null as unknown as Result);
+      else if (line) resolve(JSON.parse(line.slice("RESULT ".length)));
       else reject(new Error(`${name} printed no result:\n${output}`));
     });
   });
@@ -99,6 +118,30 @@ describe.skipIf(!ready)("the Godot example: two players, one match", () => {
       expect(result.origins["character/metal"]).toBe("indexed");
     }
   }, 240_000);
+
+  it("a player who leaves mid-fight hands the other a forfeit win", async () => {
+    const picks = { character: "blue", stage: "training" };
+    const [stayed, left] = await Promise.all([
+      play("A", join(scratch, "a"), picks),
+      play("B", join(scratch, "b"), picks, { args: ["--leave-at-turn=2"] }),
+    ]);
+    expect(left, JSON.stringify(left)).toMatchObject({ ok: true, left: true });
+    expect(stayed, JSON.stringify(stayed)).toMatchObject({ ok: true, forfeit: true, reason: "the opponent left the match" });
+    expect(left.winner).toBe(stayed.winner);
+  }, 120_000);
+
+  it("a player whose game dies mid-fight is noticed within seconds", async () => {
+    const picks = { character: "yellow", stage: "forest" };
+    let killedAt = 0;
+    const stayedPromise = play("A", join(scratch, "a"), picks);
+    const crashed = await play("B", join(scratch, "b"), picks, { killWhen: "[B] turn 2" });
+    killedAt = Date.now();
+    expect(crashed).toBeNull();
+    const stayed = await stayedPromise;
+    expect(stayed, JSON.stringify(stayed)).toMatchObject({ ok: true, forfeit: true, reason: "the opponent stopped responding" });
+    // GONE_AFTER is 5s of silence (scripts/net/peer_link.gd).
+    expect(Date.now() - killedAt).toBeLessThan(12_000);
+  }, 120_000);
 });
 
 void EXAMPLE_DIR;

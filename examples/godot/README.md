@@ -24,6 +24,12 @@ Roster Lock game needs, running locally.
   together. To 0 HP. Attacks are committed as a hash, then revealed, so
   neither side can wait to see the other's.
 
+- **Leavers:** a player who leaves mid-fight (the Leave match button, or
+  closing the window) tells the opponent, who wins by forfeit at once. If a
+  game crashes or loses its connection instead, the opponent notices from
+  five seconds without the once-a-second "alive" message. Closing the window
+  while queued leaves the queue; while preparing, the room fails for both.
+
 ## Running it
 
 Needs Rust, Node with pnpm, and Godot 4.6 or later.

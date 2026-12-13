@@ -22,6 +22,14 @@ var ice_sent := 0
 var ice_received := 0
 var round_trip_ms := -1
 
+# Once the channel is open, each side sends "alive" every ALIVE_EVERY ms; an
+# opponent silent for GONE_AFTER ms has left (crashed, lost its connection)
+# even if WebRTC hasn't noticed yet - that can take much longer.
+const ALIVE_EVERY := 1000
+const GONE_AFTER := 5000
+var _last_heard := 0
+var _last_sent := 0
+
 var _socket := WebSocketPeer.new()
 var _socket_open := false
 var _bridge: MessageBridge
@@ -62,7 +70,20 @@ func _connect() -> void:
 
 func send(message: Dictionary) -> void:
 	if state == "open":
+		_last_sent = Time.get_ticks_msec()
 		_channel.put_packet(JSON.stringify(message).to_utf8_buffer())
+
+# Leaves on purpose: tells the opponent (who learns at once, instead of
+# after GONE_AFTER), gives the message a moment to go out, then closes.
+func leave() -> void:
+	if state != "open":
+		close("you left")
+		return
+	send({"t": "leave"})
+	for frame in 10:
+		_rtc.poll()
+		await get_tree().process_frame
+	close("you left")
 
 # The next message of a type, or null after `timeout` seconds or if the
 # connection closes.
@@ -180,6 +201,7 @@ func _process(_delta: float) -> void:
 		_rtc.poll()
 		if state == "connecting" and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
 			state = "open"
+			_last_heard = Time.get_ticks_msec()
 			_bridge.send_event("connect-" + other_key, true)
 			step.emit("channel", "data channel open")
 			opened.emit()
@@ -188,7 +210,14 @@ func _process(_delta: float) -> void:
 				close("the opponent disconnected")
 				return
 			while _channel.get_available_packet_count() > 0:
+				_last_heard = Time.get_ticks_msec()
 				_deliver(JSON.parse_string(_channel.get_packet().get_string_from_utf8()))
+			var now := Time.get_ticks_msec()
+			if now - _last_heard > GONE_AFTER:
+				close("the opponent stopped responding")
+				return
+			if now - _last_sent > ALIVE_EVERY:
+				send({"t": "alive"})
 
 func _poll_socket() -> void:
 	if _retry_at > 0:
@@ -222,5 +251,9 @@ func _deliver(message: Variant) -> void:
 	match message.get("t"):
 		"ping":
 			send({"t": "pong", "n": message.get("n")})
+		"alive":
+			pass
+		"leave":
+			close("the opponent left the match")
 		_:
 			_queue(str(message.get("t"))).append(message)

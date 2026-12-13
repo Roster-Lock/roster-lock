@@ -32,7 +32,18 @@ async function waitForHealth(name: string, health: string, child: ChildProcess, 
   throw new Error(`${name} didn't come up:\n${output()}`);
 }
 
+// Fails if something already answers on a service's port - otherwise the
+// health checks would pass against it and the caller would test whatever
+// that is (say, services left running from an older checkout).
+async function ensurePortsFree() {
+  for (const [name, port] of Object.entries(PORTS)) {
+    const answered = await fetch(`http://localhost:${port}/`).then(() => true, () => false);
+    if (answered) throw new Error(`port ${port} (${name}) is already in use - stop whatever runs there (an earlier pnpm services?)`);
+  }
+}
+
 export async function startServices({ quiet = true }: { quiet?: boolean } = {}): Promise<Services> {
+  await ensurePortsFree();
   const scratch = mkdtempSync(join(tmpdir(), "roster-lock-godot-services-"));
   const urls = {
     download: url(PORTS.download), relay: url(PORTS.relay),

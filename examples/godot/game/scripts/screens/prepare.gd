@@ -48,7 +48,7 @@ func run() -> void:
 	if result == null:
 		return
 	# 2. The opponent.
-	var link := PeerLink.new()
+	link = PeerLink.new()
 	Game.add_child(link)
 	link.step.connect(func(step: String, detail: String):
 		peer_steps[step] = detail
@@ -57,6 +57,8 @@ func run() -> void:
 	while link.state != "open":
 		if link.state == "closed":
 			return _fail("couldn't connect to the opponent")
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 	var ping := await link.measure_ping()
 	peer_steps["ping"] = "%d ms round trip" % ping
@@ -107,6 +109,14 @@ func run() -> void:
 		"seed": combined.substr(0, 15).hex_to_int(), "final_selection": final_selection,
 	}
 	Game.go("fight")
+
+var link: PeerLink
+
+# Leaving while preparing: the room fails for everyone (the room node is
+# freed with this screen) and the opponent connection closes.
+func leave() -> void:
+	if link:
+		await link.leave()
 
 func run_room() -> Variant:
 	var room := RosterLockRoom.new()

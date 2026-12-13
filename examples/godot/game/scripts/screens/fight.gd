@@ -21,6 +21,11 @@ var picked := ""
 var turn := 0
 var history := []
 var pace := 1.0
+var finished := false
+# Someone's HP reached 0: the result is settled, so the connection closing
+# now is just the other machine finishing first - not a forfeit.
+var decided := false
+var leave_button: Button
 
 func _ready() -> void:
 	var setup: Dictionary = Game.fight
@@ -30,6 +35,7 @@ func _ready() -> void:
 	pace = 0.15 if Game.autoplay else 1.0
 	_build_world(setup.stage)
 	_build_hud()
+	link.closed.connect(_on_link_closed)
 	run()
 
 # ------------------------------------------------------------ the fight
@@ -43,27 +49,42 @@ func run() -> void:
 		countdown.scale = Vector2(1.4, 1.4)
 		create_tween().tween_property(countdown, "scale", Vector2.ONE, 0.15)
 		await get_tree().create_timer(COUNTDOWN_BEAT).timeout
+		if finished:
+			return
 	countdown.hide()
 	var me := 0 if players[0].me else 1
 	while fighters[0].hp > 0 and fighters[1].hp > 0:
 		turn += 1
+		Game.say("turn %d" % turn)
+		if Game.autoplay and int(Game.args.get("leave-at-turn", "0")) == turn:
+			await leave_match()
+			return
 		turn_label.text = "Turn %d - choose an attack" % turn
 		var mine := await choose()
+		if finished:
+			return
 		var salt := Rules.random_hex()
 		link.send({"t": "commit", "turn": turn, "hash": Rules.sha256("%s:%s:%d" % [mine, salt, turn])})
 		turn_label.text = "Turn %d - waiting for the opponent" % turn
 		var commit: Variant = await link.receive("commit")
 		link.send({"t": "reveal", "turn": turn, "attack": mine, "salt": salt})
 		var reveal: Variant = await link.receive("reveal")
+		if finished:
+			return
 		if commit == null or reveal == null:
-			return finish("the opponent left")
+			_forfeit("the opponent stopped answering")
+			return
 		if commit.turn != turn or reveal.turn != turn or not reveal.attack in Rules.ATTACKS \
 				or Rules.sha256("%s:%s:%d" % [reveal.attack, reveal.salt, turn]) != commit.hash:
-			return finish("the opponent's attack doesn't match what it locked in")
+			finish("the opponent's attack doesn't match what it locked in")
+			return
 		var choices := [mine, reveal.attack] if me == 0 else [reveal.attack, mine]
 		var events := Rules.resolve(fighters, choices, rng)
+		decided = fighters[0].hp == 0 or fighters[1].hp == 0
 		history.append({"turn": turn, "choices": choices, "events": events})
 		await show_turn(choices, events)
+		if finished:
+			return
 	finish("")
 
 func choose() -> String:
@@ -73,14 +94,41 @@ func choose() -> String:
 	picked = ""
 	for attack in buttons:
 		buttons[attack].disabled = false
-	while picked == "":
+	while picked == "" and not finished:
 		await get_tree().process_frame
 	for attack in buttons:
 		buttons[attack].disabled = true
 	return picked
 
+# The opponent's connection closed - they left, crashed or lost their
+# network. Unless this player left first, they win by forfeit.
+func _on_link_closed(reason: String) -> void:
+	if not finished and not decided:
+		_forfeit(reason)
+
+func _forfeit(reason: String) -> void:
+	finished = true
+	countdown.hide()
+	turn_label.text = "Opponent left (%s) - you win by forfeit" % reason
+	_end({"ok": true, "forfeit": true, "reason": reason, "winner": _me().key})
+
+# This player leaves: the opponent wins by forfeit.
+func leave_match() -> void:
+	if finished:
+		return
+	finished = true
+	await link.leave()
+	turn_label.text = "You left the match"
+	_end({"ok": true, "left": true, "winner": players[1 - _my_index()].key})
+
+# Closing the window mid-fight leaves the match properly.
+func leave() -> void:
+	await leave_match()
+
 func finish(problem: String) -> void:
-	var me := 0 if players[0].me else 1
+	if finished:
+		return
+	finished = true
 	var winner := ""
 	if problem == "":
 		if fighters[0].hp == 0 and fighters[1].hp == 0:
@@ -92,22 +140,33 @@ func finish(problem: String) -> void:
 	elif winner == "draw":
 		turn_label.text = "Draw!"
 	else:
-		turn_label.text = "You win!" if winner == players[me].key else "You lose"
+		turn_label.text = "You win!" if winner == _me().key else "You lose"
+	link.close()
+	_end({"ok": problem == "", "error": problem, "winner": winner})
+
+func _end(result: Dictionary) -> void:
 	for attack in buttons:
 		buttons[attack].disabled = true
-	link.close()
-	Game.report({
-		"ok": problem == "", "error": problem, "winner": winner, "turns": turn,
+	leave_button.disabled = true
+	result.merge({
+		"turns": turn,
 		"hp": {players[0].key: fighters[0].hp, players[1].key: fighters[1].hp},
 		"characters": [players[0].character.id, players[1].character.id],
 		"stage": Game.fight.stage.id,
 		"origins": Game.fight.origins,
 		"history": history.map(func(h): return h.choices),
 	})
+	Game.report(result)
 	if not Game.autoplay:
 		var again := UI.button("Play again", func(): Game.go("characters"), 24)
 		again.position = Vector2(560, 360)
 		$Hud.add_child(again)
+
+func _my_index() -> int:
+	return 0 if players[0].me else 1
+
+func _me() -> Dictionary:
+	return players[_my_index()]
 
 # ------------------------------------------------------------ showing a turn
 
@@ -249,6 +308,11 @@ func _build_hud() -> void:
 		button.custom_minimum_size = Vector2(200, 56)
 		buttons[attack] = button
 		attacks.add_child(button)
+	leave_button = UI.button("Leave match", leave_match, 18)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	attacks.add_child(spacer)
+	attacks.add_child(leave_button)
 	root.add_child(attacks)
 	root.add_child(UI.label("Wind-up beats Step-in, Step-in beats Normal, Normal beats Wind-up", 14, Color(0.75, 0.75, 0.75)))
 	countdown = UI.label("", 140, Color(1, 0.85, 0.3))

@@ -20,6 +20,15 @@ func _initialize() -> void:
 	check(pieces.is_open(), "is open")
 	check(FileAccess.file_exists("user://unit-test-pieces/rosterlock.sqlite3.db"), "the index is in the user:// folder")
 
+	var small_lock := {
+		"engine": {"name": "e", "pieceDefinitions": {"stage": {"assets": [
+			{"name": "art", "classification": "media", "glob": ["*.png"]}]}}},
+		"rosters": {"stage": [{"id": "beach", "version": {"logic": "l", "media": "m"}}]},
+	}
+	check(pieces.locate(small_lock, "stage", "beach") == null, "nothing is downloaded yet")
+	check(not pieces.is_downloaded(JSON.stringify(small_lock), "stage", "beach"), "lock as text works too")
+	check(pieces.asset_files(small_lock, "stage", "beach", "art").is_empty(), "no files for a missing piece")
+
 	var room := RosterLockRoom.new()
 	root.add_child(room)
 	check(room.start({"roomId": "r"}, pieces).contains("relayUrl"), "start checks the request")

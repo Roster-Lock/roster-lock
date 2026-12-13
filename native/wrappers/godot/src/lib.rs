@@ -100,7 +100,10 @@ pub fn json_to_variant(value: &Value) -> Variant {
         Value::Object(fields) => {
             let mut dictionary = VarDictionary::new();
             for (key, item) in fields {
-                dictionary.set(&GString::from(key.as_str()).to_variant(), &json_to_variant(item));
+                dictionary.set(
+                    &GString::from(key.as_str()).to_variant(),
+                    &json_to_variant(item),
+                );
             }
             dictionary.to_variant()
         }
@@ -152,6 +155,86 @@ impl RosterLockPieces {
     #[func]
     fn is_open(&self) -> bool {
         self.store.is_some()
+    }
+
+    /// Where a piece of the lock already is, without downloading it:
+    /// `{folder, origin: "indexed"|"bundled", pieceType, pieceId,
+    /// pieceVersions}`, or null if it isn't here. lock: a Dictionary or the
+    /// lock file's text.
+    #[func]
+    fn locate(&self, lock: Variant, piece_type: GString, piece_id: GString) -> Variant {
+        match self.with_store(&lock, |store, lock| {
+            store.locate(lock, &piece_type.to_string(), &piece_id.to_string())
+        }) {
+            Some(Some(result)) => json_to_variant(&result),
+            _ => Variant::nil(),
+        }
+    }
+
+    /// Whether a piece of the lock is already here (downloaded or bundled).
+    #[func]
+    fn is_downloaded(&self, lock: Variant, piece_type: GString, piece_id: GString) -> bool {
+        !self.locate(lock, piece_type, piece_id).is_nil()
+    }
+
+    /// The files of a present piece belonging to one of its piece type's
+    /// assets (by the lock's asset globs), relative to its folder. Empty if
+    /// the piece isn't here.
+    #[func]
+    fn asset_files(
+        &self,
+        lock: Variant,
+        piece_type: GString,
+        piece_id: GString,
+        asset_name: GString,
+    ) -> PackedStringArray {
+        let files = self.with_store(&lock, |store, lock| {
+            store.asset_files(
+                lock,
+                &piece_type.to_string(),
+                &piece_id.to_string(),
+                &asset_name.to_string(),
+            )
+        });
+        let mut array = PackedStringArray::new();
+        for file in files.flatten().into_iter().flatten() {
+            array.push(&GString::from(file.as_str()));
+        }
+        array
+    }
+}
+
+impl RosterLockPieces {
+    /// Runs `f` with the open store and the lock as JSON; errors are pushed
+    /// to Godot's error log and give None.
+    fn with_store<T>(
+        &self,
+        lock: &Variant,
+        f: impl FnOnce(&LocalPieceStore, &Value) -> Result<T, roster_lock::core::Error>,
+    ) -> Option<T> {
+        let result = (|| {
+            let store = self
+                .store
+                .as_ref()
+                .ok_or("the RosterLockPieces isn't open")?;
+            let lock = lock_json(lock)?;
+            let store = store
+                .lock()
+                .map_err(|_| "the piece store panicked".to_string())?;
+            f(&store, &lock).map_err(|e| e.to_string())
+        })();
+        result
+            .map_err(|error: String| godot_error!("RosterLockPieces: {error}"))
+            .ok()
+    }
+}
+
+/// A lock given as a Dictionary or as its JSON text.
+fn lock_json(lock: &Variant) -> Result<Value, String> {
+    match lock.get_type() {
+        VariantType::STRING => serde_json::from_str(&lock.to::<GString>().to_string())
+            .map_err(|e| format!("the lock isn't JSON: {e}")),
+        _ => variant_to_json(lock),
     }
 }
 

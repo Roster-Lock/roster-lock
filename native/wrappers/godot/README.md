@@ -31,6 +31,16 @@ error = room.start({
 }, pieces)
 ```
 
+Before a room - say on a select screen - the pieces folder answers what's
+already here, without downloading anything:
+
+```gdscript
+if pieces.is_downloaded(lock, "character", "red"):
+	var where: Dictionary = pieces.locate(lock, "character", "red")  # {folder, origin, ...}
+	for file in pieces.asset_files(lock, "character", "red", "select-sound"):
+		var path: String = where.folder.path_join(file)
+```
+
 - `open` and `start` return `""` on success, otherwise the error. After a
   room starts, problems arrive as `failed`. Exactly one of `completed` /
   `failed` is the last signal.

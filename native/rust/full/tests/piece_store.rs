@@ -438,3 +438,78 @@ fn downloads_again_when_a_complete_pieces_folder_was_deleted() {
             .exists()
     );
 }
+
+#[test]
+fn locates_present_pieces_and_lists_their_asset_files_without_downloading() {
+    let server = Server::start();
+    let lock = lock(
+        vec![roster_piece(
+            "hero",
+            vec![server.serve("/hero.tar.gz", archive("hero"))],
+            Some("sword"),
+        )],
+        vec![roster_piece(
+            "sword",
+            vec![server.serve("/sword.tar.gz", archive("sword"))],
+            None,
+        )],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let mut pieces = store(dir.path(), &[]);
+
+    assert_eq!(pieces.locate(&lock, "character", "hero").unwrap(), None);
+    assert_eq!(
+        pieces
+            .asset_files(&lock, "character", "hero", "art")
+            .unwrap(),
+        None
+    );
+    assert!(
+        server.requests.lock().unwrap().is_empty(),
+        "nothing fetched"
+    );
+    assert!(pieces.locate(&lock, "character", "nobody").is_err());
+
+    ensure(&mut pieces, &lock).0.unwrap();
+    let hero = pieces.locate(&lock, "character", "hero").unwrap().unwrap();
+    assert_eq!(hero["origin"], "indexed");
+    assert!(Path::new(hero["folder"].as_str().unwrap())
+        .join("art.png")
+        .exists());
+    assert_eq!(
+        pieces
+            .asset_files(&lock, "character", "hero", "art")
+            .unwrap(),
+        Some(vec!["art.png".to_string()])
+    );
+    assert_eq!(
+        pieces
+            .asset_files(&lock, "character", "hero", "data")
+            .unwrap(),
+        Some(vec!["data.json".to_string()])
+    );
+    assert!(pieces
+        .asset_files(&lock, "character", "hero", "sounds")
+        .unwrap_err()
+        .to_string()
+        .contains("no asset sounds"));
+
+    // A bundled copy is found too, in place.
+    let other = tempfile::tempdir().unwrap();
+    let from_bundled = store(other.path(), &[dir.path()]);
+    let hero = from_bundled
+        .locate(&lock, "character", "hero")
+        .unwrap()
+        .unwrap();
+    assert_eq!(hero["origin"], "bundled");
+    assert!(hero["folder"]
+        .as_str()
+        .unwrap()
+        .starts_with(dir.path().to_str().unwrap()));
+    assert_eq!(
+        from_bundled
+            .asset_files(&lock, "character", "hero", "art")
+            .unwrap(),
+        Some(vec!["art.png".to_string()])
+    );
+}

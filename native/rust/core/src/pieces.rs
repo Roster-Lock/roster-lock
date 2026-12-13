@@ -159,6 +159,17 @@ pub fn classify_file(
     path_variables: &Value,
     path: &str,
 ) -> Result<Option<Classification>, Error> {
+    Ok(matching_asset(definition, path_variables, path)?
+        .and_then(|asset| asset["classification"].as_str())
+        .and_then(Classification::parse))
+}
+
+/// The first asset definition whose glob matches `path` (see classify_file).
+pub fn matching_asset<'a>(
+    definition: &'a Value,
+    path_variables: &Value,
+    path: &str,
+) -> Result<Option<&'a Value>, Error> {
     let variables = path_variables.as_object().cloned().unwrap_or_default();
     for value in variables.values() {
         check_path_variable(value.as_str().unwrap_or_default())?;
@@ -181,9 +192,7 @@ pub fn classify_file(
                     .map(|g| g.compile_matcher().is_match(path))
                     .unwrap_or(false);
             if matched {
-                return Ok(asset["classification"]
-                    .as_str()
-                    .and_then(Classification::parse));
+                return Ok(Some(asset));
             }
         }
     }
@@ -352,8 +361,11 @@ pub struct LocalPieceStore {
 }
 
 struct Located {
-    folder: String,
+    /// The piece's folder inside the store's folder or a bundled one.
+    dir: String,
     origin: &'static str,
+    /// Which bundled folder, if it's from one.
+    bundled: Option<usize>,
 }
 
 impl LocalPieceStore {
@@ -382,38 +394,48 @@ impl LocalPieceStore {
         )
     }
 
-    fn ensure_piece(
-        &self,
-        lock: &Value,
-        piece_type: &str,
-        piece: &Value,
-        report: &mut dyn FnMut(Value),
-    ) -> Result<Located, Error> {
-        let definition = &lock["engine"]["pieceDefinitions"][piece_type];
-        let key = PieceKey {
+    fn piece_key<'a>(lock: &'a Value, piece_type: &'a str, piece: &'a Value) -> PieceKey<'a> {
+        PieceKey {
             engine: lock["engine"]["name"].as_str().unwrap_or("engine"),
             piece_type,
             logic: piece["version"]["logic"].as_str().unwrap_or_default(),
             media: piece["version"]["media"].as_str().unwrap_or_default(),
-        };
-        let versions = json!({ "logic": key.logic, "media": key.media });
-        let indexed = |folder: String| -> Option<Located> {
-            let dir = Self::piece_dir(&key, &folder);
-            if self.fs.exists(&dir) {
-                Some(Located {
-                    folder: dir,
-                    origin: "indexed",
-                })
-            } else {
-                self.index.forget(&key, &folder);
-                None
-            }
-        };
-
-        if let Some(found) = self.index.lookup(&key)?.and_then(indexed) {
-            return Ok(found);
         }
+    }
 
+    /// The store's complete folder for a piece, unless it's been deleted
+    /// (then the index forgets it).
+    fn indexed_at(&self, key: &PieceKey, folder: String) -> Option<Located> {
+        let dir = Self::piece_dir(key, &folder);
+        if self.fs.exists(&dir) {
+            Some(Located {
+                dir,
+                origin: "indexed",
+                bundled: None,
+            })
+        } else {
+            self.index.forget(key, &folder);
+            None
+        }
+    }
+
+    /// The piece if it's already here - in the store or a bundled folder
+    /// (verified against the lock once per run) - without downloading.
+    fn find_present(
+        &self,
+        lock: &Value,
+        piece_type: &str,
+        piece: &Value,
+    ) -> Result<Option<Located>, Error> {
+        let definition = &lock["engine"]["pieceDefinitions"][piece_type];
+        let key = Self::piece_key(lock, piece_type, piece);
+        if let Some(found) = self
+            .index
+            .lookup(&key)?
+            .and_then(|folder| self.indexed_at(&key, folder))
+        {
+            return Ok(Some(found));
+        }
         for (number, bundled) in self.bundled.iter().enumerate() {
             let Some(folder) = bundled.index.lookup(&key).ok().flatten() else {
                 continue;
@@ -440,17 +462,136 @@ impl LocalPieceStore {
                 if let Ok(mut set) = self.verified_bundled.lock() {
                     set.insert(verified);
                 }
-                let folder = bundled
-                    .fs
-                    .native_path(&dir)
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or(dir);
-                return Ok(Located {
-                    folder,
+                return Ok(Some(Located {
+                    dir,
                     origin: "bundled",
-                });
+                    bundled: Some(number),
+                }));
             }
         }
+        Ok(None)
+    }
+
+    /// The filesystem a located piece is on.
+    fn fs_of(&self, located: &Located) -> &dyn Filesystem {
+        match located.bundled {
+            Some(number) => self.bundled[number].fs.as_ref(),
+            None => self.fs.as_ref(),
+        }
+    }
+
+    /// A located piece's folder as the game should open it: a native path
+    /// when the filesystem has one.
+    fn folder_path(&self, located: &Located) -> String {
+        self.fs_of(located)
+            .native_path(&located.dir)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| located.dir.clone())
+    }
+
+    fn roster_piece<'a>(
+        lock: &'a Value,
+        piece_type: &str,
+        piece_id: &str,
+    ) -> Result<&'a Value, Error> {
+        lock["rosters"][piece_type]
+            .as_array()
+            .and_then(|roster| roster.iter().find(|p| p["id"].as_str() == Some(piece_id)))
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "Missing Piece {piece_id} for piece type {piece_type}"
+                ))
+            })
+    }
+
+    fn download_result(
+        &self,
+        piece_type: &str,
+        piece_id: &str,
+        piece: &Value,
+        located: &Located,
+    ) -> Value {
+        json!({
+            "pieceType": piece_type,
+            "pieceId": piece_id,
+            "pieceVersions": { "logic": piece["version"]["logic"], "media": piece["version"]["media"] },
+            "folder": self.folder_path(located),
+            "origin": located.origin,
+        })
+    }
+
+    /// Whether a piece of the lock is already present, without downloading
+    /// it: its DownloadResult (origin "indexed" or "bundled"), or None.
+    pub fn locate(
+        &self,
+        lock: &Value,
+        piece_type: &str,
+        piece_id: &str,
+    ) -> Result<Option<Value>, Error> {
+        let piece = Self::roster_piece(lock, piece_type, piece_id)?;
+        Ok(self
+            .find_present(lock, piece_type, piece)?
+            .map(|located| self.download_result(piece_type, piece_id, piece, &located)))
+    }
+
+    /// The files of a present piece that belong to the asset `asset_name`
+    /// (the first asset whose glob matches each file, as for versions):
+    /// paths relative to the piece's folder, sorted. None if the piece isn't
+    /// present. Like the match-agent's /v1/piece/asset-files.
+    pub fn asset_files(
+        &self,
+        lock: &Value,
+        piece_type: &str,
+        piece_id: &str,
+        asset_name: &str,
+    ) -> Result<Option<Vec<String>>, Error> {
+        let piece = Self::roster_piece(lock, piece_type, piece_id)?;
+        let definition = &lock["engine"]["pieceDefinitions"][piece_type];
+        if !definition["assets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|asset| asset["name"] == asset_name)
+        {
+            return Err(Error::new(format!(
+                "piece type {piece_type} has no asset {asset_name}"
+            )));
+        }
+        let Some(located) = self.find_present(lock, piece_type, piece)? else {
+            return Ok(None);
+        };
+        let mut files = Vec::new();
+        for path in self
+            .fs_of(&located)
+            .list_files(&located.dir)
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            if FILES_TO_IGNORE.contains(&path.as_str()) {
+                continue;
+            }
+            let asset = matching_asset(definition, &piece["pathVariables"], &path)?;
+            if asset.is_some_and(|asset| asset["name"] == asset_name) {
+                files.push(path);
+            }
+        }
+        files.sort();
+        Ok(Some(files))
+    }
+
+    fn ensure_piece(
+        &self,
+        lock: &Value,
+        piece_type: &str,
+        piece: &Value,
+        report: &mut dyn FnMut(Value),
+    ) -> Result<Located, Error> {
+        if let Some(found) = self.find_present(lock, piece_type, piece)? {
+            return Ok(found);
+        }
+        let definition = &lock["engine"]["pieceDefinitions"][piece_type];
+        let key = Self::piece_key(lock, piece_type, piece);
+        let versions = json!({ "logic": key.logic, "media": key.media });
+        let indexed = |folder: String| self.indexed_at(&key, folder);
 
         // Claim the download. Another process may finish it while we wait;
         // a complete folder that's since vanished is forgotten and claimed
@@ -531,8 +672,9 @@ impl LocalPieceStore {
             match attempt {
                 Ok(()) => {
                     return Ok(Located {
-                        folder: dir,
+                        dir,
                         origin: "downloaded",
+                        bundled: None,
                     })
                 }
                 Err(error) => {
@@ -600,18 +742,7 @@ impl PieceStore for LocalPieceStore {
     ) -> Result<Value, Error> {
         let mut results: Map<String, Value> = Map::new();
         for (piece_type, piece_id) in needed_pieces(final_selection) {
-            let piece = lock["rosters"][&piece_type]
-                .as_array()
-                .and_then(|roster| {
-                    roster
-                        .iter()
-                        .find(|p| p["id"].as_str() == Some(piece_id.as_str()))
-                })
-                .ok_or_else(|| {
-                    Error::new(format!(
-                        "Missing Piece {piece_id} for piece type {piece_type}"
-                    ))
-                })?;
+            let piece = Self::roster_piece(lock, &piece_type, &piece_id)?;
             let versions =
                 json!({ "logic": piece["version"]["logic"], "media": piece["version"]["media"] });
             report(
@@ -621,18 +752,11 @@ impl PieceStore for LocalPieceStore {
             report(
                 json!({ "type": "download-finished", "pieceType": piece_type, "pieceVersions": versions }),
             );
-            let folder = self
-                .fs
-                .native_path(&located.folder)
-                .filter(|_| located.origin != "bundled")
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or(located.folder);
+            let result = self.download_result(&piece_type, &piece_id, piece, &located);
             let entries = results
                 .entry(piece_type.clone())
                 .or_insert_with(|| json!({}));
-            entries[&piece_id] = json!({
-                "pieceType": piece_type, "pieceId": piece_id, "pieceVersions": versions, "folder": folder, "origin": located.origin,
-            });
+            entries[&piece_id] = result;
         }
         Ok(Value::Object(results))
     }

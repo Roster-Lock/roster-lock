@@ -83,6 +83,14 @@ fn give(out: *mut *mut c_char, value: String) -> Result<(), Error> {
     Ok(())
 }
 
+fn give_null(out: *mut *mut c_char) -> Result<(), Error> {
+    if out.is_null() {
+        return Err(Error::new("output pointer is NULL"));
+    }
+    unsafe { *out = std::ptr::null_mut() };
+    Ok(())
+}
+
 fn handle<'a, T>(pointer: *mut T, what: &str) -> Result<&'a mut T, Error> {
     unsafe { pointer.as_mut() }.ok_or_else(|| Error::new(format!("{what} is NULL")))
 }
@@ -205,6 +213,70 @@ pub extern "C" fn rl_pieces_open(options_json: *const c_char, out: *mut *mut RlP
                 store: Arc::new(Mutex::new(store)),
             },
         )
+    })
+}
+
+fn with_store<T>(
+    pieces: *mut RlPieces,
+    lock_json: *const c_char,
+    f: impl FnOnce(&LocalPieceStore, &Value) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let store = handle(pieces, "pieces")?.store.clone();
+    let lock = json_arg(lock_json, "lock_json")?;
+    let store = store
+        .lock()
+        .map_err(|_| Error::new("the piece store panicked"))?;
+    f(&store, &lock)
+}
+
+/// Where a piece of the lock already is, without downloading it. On RL_OK,
+/// *out_json is its download result JSON, or NULL if it isn't here.
+#[no_mangle]
+pub extern "C" fn rl_pieces_locate(
+    pieces: *mut RlPieces,
+    lock_json: *const c_char,
+    piece_type: *const c_char,
+    piece_id: *const c_char,
+    out_json: *mut *mut c_char,
+) -> RlStatus {
+    status(|| {
+        let (piece_type, piece_id) = (text(piece_type, "piece_type")?, text(piece_id, "piece_id")?);
+        if out_json.is_null() {
+            return Err(Error::new("output pointer is NULL"));
+        }
+        match with_store(pieces, lock_json, |store, lock| {
+            store.locate(lock, piece_type, piece_id)
+        })? {
+            Some(result) => give(out_json, result.to_string()),
+            None => give_null(out_json),
+        }
+    })
+}
+
+/// A present piece's files for one asset, as a JSON array of paths relative
+/// to its folder; NULL in *out_json if the piece isn't here.
+#[no_mangle]
+pub extern "C" fn rl_pieces_asset_files(
+    pieces: *mut RlPieces,
+    lock_json: *const c_char,
+    piece_type: *const c_char,
+    piece_id: *const c_char,
+    asset_name: *const c_char,
+    out_json: *mut *mut c_char,
+) -> RlStatus {
+    status(|| {
+        let piece_type = text(piece_type, "piece_type")?;
+        let piece_id = text(piece_id, "piece_id")?;
+        let asset_name = text(asset_name, "asset_name")?;
+        if out_json.is_null() {
+            return Err(Error::new("output pointer is NULL"));
+        }
+        match with_store(pieces, lock_json, |store, lock| {
+            store.asset_files(lock, piece_type, piece_id, asset_name)
+        })? {
+            Some(files) => give(out_json, serde_json::to_string(&files).unwrap_or_default()),
+            None => give_null(out_json),
+        }
     })
 }
 

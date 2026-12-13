@@ -73,6 +73,21 @@ typedef struct rl_pieces rl_pieces;
  * carrying these may be passed as is. */
 rl_status rl_pieces_open(const char *options_json, rl_pieces **out);
 
+/* Where a piece of the lock already is, without downloading it. On RL_OK,
+ * *out_json is {"folder", "origin": "indexed"|"bundled", "pieceType",
+ * "pieceId", "pieceVersions"}, or NULL if the piece isn't here. */
+rl_status rl_pieces_locate(rl_pieces *pieces, const char *lock_json,
+                           const char *piece_type, const char *piece_id,
+                           char **out_json);
+
+/* The files of a present piece that belong to one of its piece type's
+ * assets (by the lock's asset globs), as a JSON array of paths relative to
+ * the piece's folder. NULL in *out_json if the piece isn't here. Like the
+ * match-agent's /v1/piece/asset-files. */
+rl_status rl_pieces_asset_files(rl_pieces *pieces, const char *lock_json,
+                                const char *piece_type, const char *piece_id,
+                                const char *asset_name, char **out_json);
+
 /* Rooms still using the pieces keep them alive until they end. */
 void rl_pieces_free(rl_pieces *pieces);
 

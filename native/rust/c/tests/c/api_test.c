@@ -53,6 +53,21 @@ int main(int argc, char **argv) {
   CHECK(rl_pieces_open(options, &pieces) == RL_OK);
   CHECK(pieces != NULL);
 
+  /* nothing downloaded yet: located as NULL; unknown pieces are errors */
+  const char *small_lock =
+      "{\"engine\":{\"name\":\"e\",\"pieceDefinitions\":{\"stage\":{\"assets\":"
+      "[{\"name\":\"art\",\"classification\":\"media\",\"glob\":[\"*.png\"]}]}}},"
+      "\"rosters\":{\"stage\":[{\"id\":\"beach\",\"version\":{\"logic\":\"l\",\"media\":\"m\"}}]}}";
+  out = (char *)1;
+  CHECK(rl_pieces_locate(pieces, small_lock, "stage", "beach", &out) == RL_OK);
+  CHECK(out == NULL);
+  CHECK(rl_pieces_locate(pieces, small_lock, "stage", "nowhere", &out) == RL_ERROR);
+  out = (char *)1;
+  CHECK(rl_pieces_asset_files(pieces, small_lock, "stage", "beach", "art", &out) == RL_OK);
+  CHECK(out == NULL);
+  CHECK(rl_pieces_asset_files(pieces, small_lock, "stage", "beach", "music", &out) == RL_ERROR);
+  CHECK(strstr(rl_last_error(), "no asset music"));
+
   /* external I/O room: the calls that need no relay */
   char setup[4096];
   snprintf(setup, sizeof setup,

@@ -13,6 +13,8 @@ var hp_bars := []
 var hp_labels := []
 var turn_label: Label
 var countdown: Label
+# Seconds per countdown step: 120 beats a minute.
+const COUNTDOWN_BEAT := 60.0 / 120.0
 var log_label: Label
 var buttons := {}
 var picked := ""
@@ -33,14 +35,14 @@ func _ready() -> void:
 # ------------------------------------------------------------ the fight
 
 func run() -> void:
-	# 3, 2, 1, GO! in real seconds; the attack buttons stay disabled until
-	# the first turn starts after it.
+	# 3, 2, 1, GO! at 120 beats a minute; the attack buttons stay disabled
+	# until the first turn starts after it.
 	for text in ["3", "2", "1", "GO!"]:
 		countdown.text = text
 		countdown.pivot_offset = countdown.size / 2
 		countdown.scale = Vector2(1.4, 1.4)
-		create_tween().tween_property(countdown, "scale", Vector2.ONE, 0.25)
-		await get_tree().create_timer(1.0).timeout
+		create_tween().tween_property(countdown, "scale", Vector2.ONE, 0.15)
+		await get_tree().create_timer(COUNTDOWN_BEAT).timeout
 	countdown.hide()
 	var me := 0 if players[0].me else 1
 	while fighters[0].hp > 0 and fighters[1].hp > 0:

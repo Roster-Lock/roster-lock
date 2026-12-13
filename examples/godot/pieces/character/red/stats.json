@@ -1,0 +1,16 @@
+{
+  "name": "Ember",
+  "hp": 90,
+  "speed": 5.5,
+  "attacks": {
+    "wind-up": {
+      "damage": 34
+    },
+    "normal": {
+      "damage": 14
+    },
+    "step-in": {
+      "damage": 16
+    }
+  }
+}

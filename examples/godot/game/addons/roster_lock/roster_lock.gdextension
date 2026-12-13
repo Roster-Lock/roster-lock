@@ -1,0 +1,13 @@
+; Roster Lock's Godot extension (native/wrappers/godot, `cargo build`).
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.6
+reloadable = true
+
+[libraries]
+linux.debug.x86_64 = "res://../../../native/wrappers/godot/target/debug/libroster_lock_godot.so"
+linux.release.x86_64 = "res://../../../native/wrappers/godot/target/release/libroster_lock_godot.so"
+macos.debug = "res://../../../native/wrappers/godot/target/debug/libroster_lock_godot.dylib"
+macos.release = "res://../../../native/wrappers/godot/target/release/libroster_lock_godot.dylib"
+windows.debug.x86_64 = "res://../../../native/wrappers/godot/target/debug/roster_lock_godot.dll"
+windows.release.x86_64 = "res://../../../native/wrappers/godot/target/release/roster_lock_godot.dll"

@@ -1,0 +1,11 @@
+{
+  "albedo": [
+    0.75,
+    0.9,
+    1.0,
+    0.35
+  ],
+  "metallic": 0.0,
+  "roughness": 0.05,
+  "transparent": true
+}

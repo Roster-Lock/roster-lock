@@ -1,0 +1,222 @@
+# The fight: each turn both players lock in an attack (commit a hash, then
+# reveal it, so neither can wait to see the other's), and both machines
+# resolve it with the same rules and the same shared random generator.
+extends Node3D
+
+var players: Array
+var link: PeerLink
+var rng := RandomNumberGenerator.new()
+var fighters := []          # [{hp, speed, attacks}] in players' order
+var bodies := []            # their Node3D models
+var voices := []            # an AudioStreamPlayer3D each
+var hp_bars := []
+var hp_labels := []
+var turn_label: Label
+var log_label: Label
+var buttons := {}
+var picked := ""
+var turn := 0
+var history := []
+var pace := 1.0
+
+func _ready() -> void:
+	var setup: Dictionary = Game.fight
+	players = setup.players
+	link = setup.link
+	rng.seed = setup.seed
+	pace = 0.15 if Game.autoplay else 1.0
+	_build_world(setup.stage)
+	_build_hud()
+	run()
+
+# ------------------------------------------------------------ the fight
+
+func run() -> void:
+	var me := 0 if players[0].me else 1
+	while fighters[0].hp > 0 and fighters[1].hp > 0:
+		turn += 1
+		turn_label.text = "Turn %d - choose an attack" % turn
+		var mine := await choose()
+		var salt := Rules.random_hex()
+		link.send({"t": "commit", "turn": turn, "hash": Rules.sha256("%s:%s:%d" % [mine, salt, turn])})
+		turn_label.text = "Turn %d - waiting for the opponent" % turn
+		var commit: Variant = await link.receive("commit")
+		link.send({"t": "reveal", "turn": turn, "attack": mine, "salt": salt})
+		var reveal: Variant = await link.receive("reveal")
+		if commit == null or reveal == null:
+			return finish("the opponent left")
+		if commit.turn != turn or reveal.turn != turn or not reveal.attack in Rules.ATTACKS \
+				or Rules.sha256("%s:%s:%d" % [reveal.attack, reveal.salt, turn]) != commit.hash:
+			return finish("the opponent's attack doesn't match what it locked in")
+		var choices := [mine, reveal.attack] if me == 0 else [reveal.attack, mine]
+		var events := Rules.resolve(fighters, choices, rng)
+		history.append({"turn": turn, "choices": choices, "events": events})
+		await show_turn(choices, events)
+	finish("")
+
+func choose() -> String:
+	if Game.autoplay:
+		await get_tree().create_timer(0.05).timeout
+		return Rules.ATTACKS.pick_random()
+	picked = ""
+	for attack in buttons:
+		buttons[attack].disabled = false
+	while picked == "":
+		await get_tree().process_frame
+	for attack in buttons:
+		buttons[attack].disabled = true
+	return picked
+
+func finish(problem: String) -> void:
+	var me := 0 if players[0].me else 1
+	var winner := ""
+	if problem == "":
+		if fighters[0].hp == 0 and fighters[1].hp == 0:
+			winner = "draw"
+		else:
+			winner = players[0].key if fighters[1].hp == 0 else players[1].key
+	if problem != "":
+		turn_label.text = problem
+	elif winner == "draw":
+		turn_label.text = "Draw!"
+	else:
+		turn_label.text = "You win!" if winner == players[me].key else "You lose"
+	for attack in buttons:
+		buttons[attack].disabled = true
+	link.close()
+	Game.report({
+		"ok": problem == "", "error": problem, "winner": winner, "turns": turn,
+		"hp": {players[0].key: fighters[0].hp, players[1].key: fighters[1].hp},
+		"characters": [players[0].character.id, players[1].character.id],
+		"stage": Game.fight.stage.id,
+		"origins": Game.fight.origins,
+		"history": history.map(func(h): return h.choices),
+	})
+	if not Game.autoplay:
+		var again := UI.button("Play again", func(): Game.go("select"), 24)
+		again.position = Vector2(560, 360)
+		$Hud.add_child(again)
+
+# ------------------------------------------------------------ showing a turn
+
+func show_turn(choices: Array, events: Array) -> void:
+	var lines := ["%s: %s    %s: %s" % [_name(0), choices[0], _name(1), choices[1]]]
+	for event in events:
+		var line := "%s's %s hits %s for %d" % [_name(event.attacker), event.attack, _name(event.defender), event.damage]
+		if event.has("speeds"):
+			line += "  (speeds %d / %d%s)" % [event.speeds[0], event.speeds[1], ", together" if event.has("simultaneous") else ""]
+		lines.append(line)
+	if events.is_empty():
+		lines.append("No hits.")
+	log_label.text = "\n".join(lines)
+	for event in events:
+		await _animate_hit(event)
+	_update_hp()
+	await get_tree().create_timer(0.6 * pace).timeout
+
+func _animate_hit(event: Dictionary) -> void:
+	var attacker: Node3D = bodies[event.attacker]
+	var defender: Node3D = bodies[event.defender]
+	var home := attacker.position
+	var toward := (defender.position - home).normalized()
+	var tween := create_tween()
+	if event.attack == "wind-up":
+		tween.tween_property(attacker, "position", home - toward * 0.4, 0.35 * pace)
+	tween.tween_property(attacker, "position", home + toward * 1.2, 0.15 * pace)
+	await tween.finished
+	_play(event.attacker, "attack")
+	_play(event.defender, "hit")
+	var knock := create_tween()
+	knock.tween_property(defender, "scale", Vector3(1.15, 0.85, 1.15), 0.08 * pace)
+	knock.tween_property(defender, "scale", Vector3.ONE, 0.12 * pace)
+	knock.parallel().tween_property(attacker, "position", home, 0.25 * pace)
+	await knock.finished
+
+func _play(index: int, sound: String) -> void:
+	var stream: AudioStream = players[index].character.sounds[sound]
+	if stream:
+		voices[index].stream = stream
+		voices[index].play()
+
+func _update_hp() -> void:
+	for i in 2:
+		hp_bars[i].value = fighters[i].hp
+		hp_labels[i].text = "%s  %d / %d" % [_name(i), fighters[i].hp, hp_bars[i].max_value]
+
+func _name(index: int) -> String:
+	var who := "You" if players[index].me else "Opponent"
+	return "%s (%s)" % [who, players[index].character.stats.name]
+
+# ------------------------------------------------------------ building the scene
+
+func _build_world(stage: Dictionary) -> void:
+	var info: Dictionary = stage.info
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	var sky: Array = info.get("sky", [0.5, 0.6, 0.8])
+	environment.background_color = Color(sky[0], sky[1], sky[2])
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.6, 0.6, 0.65)
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 30, 0)
+	add_child(sun)
+	add_child(stage.model)
+
+	var spawns: Array = info.spawns
+	for i in 2:
+		var character: Dictionary = players[i].character
+		fighters.append({"hp": character.stats.hp, "speed": character.stats.speed, "attacks": character.stats.attacks})
+		var body: Node3D = character.model
+		add_child(body)
+		body.position = Vector3(spawns[i][0], spawns[i][1], spawns[i][2])
+		var other: Array = spawns[1 - i]
+		body.look_at(Vector3(other[0], body.position.y, other[2]), Vector3.UP, true)
+		bodies.append(body)
+		var voice := AudioStreamPlayer3D.new()
+		body.add_child(voice)
+		voices.append(voice)
+
+	var camera := Camera3D.new()
+	var at: Array = info.camera.position
+	var look: Array = info.camera.look_at
+	camera.position = Vector3(at[0], at[1], at[2])
+	add_child(camera)
+	camera.look_at(Vector3(look[0], look[1], look[2]))
+	camera.current = true
+
+func _build_hud() -> void:
+	var hud := CanvasLayer.new()
+	hud.name = "Hud"
+	add_child(hud)
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 24)
+	hud.add_child(root)
+	var health := HBoxContainer.new()
+	health.add_theme_constant_override("separation", 40)
+	for i in 2:
+		var label := UI.label("", 20)
+		var hp := UI.bar(fighters[i].hp)
+		hp.custom_minimum_size = Vector2(420, 24)
+		hp_labels.append(label)
+		hp_bars.append(hp)
+		health.add_child(UI.column([label, hp]))
+	root.add_child(health)
+	turn_label = UI.label("", 26, Color(1, 0.9, 0.5))
+	root.add_child(turn_label)
+	log_label = UI.label("", 18)
+	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(log_label)
+	var attacks := HBoxContainer.new()
+	attacks.add_theme_constant_override("separation", 16)
+	for attack in Rules.ATTACKS:
+		var button := UI.button(attack.capitalize(), func(): picked = attack, 24)
+		button.disabled = true
+		button.custom_minimum_size = Vector2(200, 56)
+		buttons[attack] = button
+		attacks.add_child(button)
+	root.add_child(attacks)
+	root.add_child(UI.label("Wind-up beats Step-in, Step-in beats Normal, Normal beats Wind-up", 14, Color(0.75, 0.75, 0.75)))
+	_update_hp()

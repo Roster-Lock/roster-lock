@@ -1,0 +1,312 @@
+{
+  "configIdentity": {
+    "namespace": "roster-lock",
+    "purpose": "lock",
+    "version": 1
+  },
+  "author": "Roster Lock examples",
+  "title": "Roster Lock Brawl",
+  "version": "1.0.0",
+  "engine": {
+    "name": "roster-lock-brawl",
+    "version": "1.0.0",
+    "pieceDefinitions": {
+      "character": {
+        "selectionStrategy": "personal",
+        "requires": [],
+        "pathVariables": [],
+        "assets": [
+          {
+            "name": "stats",
+            "classification": "logic",
+            "count": 1,
+            "glob": [
+              "stats.json"
+            ]
+          },
+          {
+            "name": "model",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "model.glb"
+            ]
+          },
+          {
+            "name": "skin",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "skin.json"
+            ]
+          },
+          {
+            "name": "select-sound",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "select.wav"
+            ]
+          },
+          {
+            "name": "attack-sound",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "attack.wav"
+            ]
+          },
+          {
+            "name": "hit-sound",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "hit.wav"
+            ]
+          }
+        ]
+      },
+      "stage": {
+        "selectionStrategy": "shared",
+        "requires": [],
+        "pathVariables": [],
+        "assets": [
+          {
+            "name": "model",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "stage.glb"
+            ]
+          },
+          {
+            "name": "info",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "stage.json"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "rosters": {
+    "character": [
+      {
+        "id": "black",
+        "version": {
+          "logic": "8f1117f9fe73725b3bb4a09e464f21980fdb15c3b3c48aabb5444711f4c465a1",
+          "media": "f059f4888dd9b5d5cc6415ee039078e5252a6116b2f3539d2c8a5674e3081fa9",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Shadow",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/black.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "blue",
+        "version": {
+          "logic": "5ec232c47092392ed021e30b75dd262faf61c5451901b0d8c6e9d4d495c38ebd",
+          "media": "aa79886625625f97b7b0f6f1ffade4f30e161565ae3c9fe924bfd3a1484b3850",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Tide",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/blue.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "metal",
+        "version": {
+          "logic": "63c25d0f520de9bed6212cd4f5c2e60e4fbc43627cb23e6e4a967cc20e97cffb",
+          "media": "1dddb456d726e6211a0aaecc4962e69ba9241da5b6be4e9f490d8f67fd3a4059",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Chrome",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/metal.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "red",
+        "version": {
+          "logic": "1e27f5bc73946bc2fb26a90a9ee5aac61fa12cc3f29cd947b8bd7526d2ea895b",
+          "media": "ba4b9d928804c908b61c6f8712a053d093a0fff9fb9abe936628cfe4a069f934",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Ember",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/red.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "transparent",
+        "version": {
+          "logic": "411e705422b6e9951edf60bbae3b071cd2ad125c1d0eff7337c3df13d9fe9332",
+          "media": "cf6e686bd135647fdc224bca4dd3502215e6c659c49865b0cef430e098bf6194",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Glass",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/transparent.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "white",
+        "version": {
+          "logic": "484babc232ab19d450a7f2b6fcf9aeb61f5ee77c00ba5a6bb057f265ec9ab606",
+          "media": "b83bc6b425e7642c2f249e297184ce967d712a5486a03189cab6d969c450f388",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Frost",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/white.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "yellow",
+        "version": {
+          "logic": "6b4adb54182914f2f541af42df534b1f1043f29eee96a9e16a524ef73e0e4b9a",
+          "media": "54eb56fa8ab1d32714ca7077dffd94f38895acf26e2b9c2df2e4f3abf1c63aa9",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Spark",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/character/yellow.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      }
+    ],
+    "stage": [
+      {
+        "id": "city-street",
+        "version": {
+          "logic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "media": "b9ba8ceab13728c429749e1bdb97f2351ffac0a477954ef6c6f0290cc8bd5918",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "City Street",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/stage/city-street.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "forest",
+        "version": {
+          "logic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "media": "33a2f47727eebd5e914fffbe3ff55588ea24f9765eebce4eae1f5b07393aff61",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Forest Clearing",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/stage/forest.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      },
+      {
+        "id": "training",
+        "version": {
+          "logic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "media": "bf85a535d9512afbcbd98cee669a628f49b03dff476b504586f1e9093b1793db",
+          "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "humanInfo": {
+          "name": "Training Grounds",
+          "author": "Roster Lock examples",
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+        },
+        "downloadSources": [
+          "http://localhost:7442/pieces/stage/training.tar"
+        ],
+        "pathVariables": {},
+        "requiredPieces": {}
+      }
+    ]
+  },
+  "selection": {
+    "piece": {
+      "character": {
+        "type": "normal",
+        "validation": {
+          "count": 1,
+          "unique": false,
+          "banList": [],
+          "customValidation": []
+        }
+      },
+      "stage": {
+        "type": "normal",
+        "validation": {
+          "count": 1,
+          "unique": true,
+          "banList": [],
+          "customValidation": []
+        },
+        "mergeAlgorithm": {
+          "src": "merge/random-stage.lua"
+        }
+      }
+    },
+    "globalValidation": [],
+    "scriptDictionary": {
+      "merge/random-stage.lua": {
+        "content": "\nfunction main()\n  local pool = {}\n  for _, user in ipairs(users) do\n    for _, piece in ipairs(selection[user]) do table.insert(pool, piece) end\n  end\n  return { pool[math.random(#pool)] }\nend"
+      }
+    }
+  },
+  "pieceMeta": {}
+}

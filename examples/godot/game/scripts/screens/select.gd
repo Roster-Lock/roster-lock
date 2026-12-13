@@ -12,13 +12,14 @@ var stage_buttons := {}
 var voice := AudioStreamPlayer.new()
 
 func _ready() -> void:
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(UI.background(Color(0.08, 0.09, 0.12)))
 	add_child(voice)
 	var root := UI.screen("Choose your fighter")
 	add_child(root)
 
 	var characters := UI.column([UI.label("Characters", 22)])
+	characters.custom_minimum_size = Vector2(260, 0)
 	for piece in Game.lock.rosters.character:
 		var id: String = piece.id
 		var button := UI.button(_title(piece, "character"), pick_character.bind(id), 18)
@@ -31,7 +32,8 @@ func _ready() -> void:
 		character_buttons[id] = button
 		characters.add_child(button)
 
-	var stages := UI.column([UI.label("Stage (one of the two players' picks)", 22)])
+	var stages := UI.column([UI.label("Stage", 22), UI.label("one of the two players' picks is drawn", 14, Color(0.6, 0.6, 0.6))])
+	stages.custom_minimum_size = Vector2(280, 0)
 	for piece in Game.lock.rosters.stage:
 		var id: String = piece.id
 		var button := UI.button(_title(piece, "stage"), pick_stage.bind(id), 18)

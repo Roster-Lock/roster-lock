@@ -100,7 +100,8 @@ func finish(problem: String) -> void:
 # ------------------------------------------------------------ showing a turn
 
 func show_turn(choices: Array, events: Array) -> void:
-	var lines := ["%s: %s    %s: %s" % [_name(0), choices[0], _name(1), choices[1]]]
+	var me := 0 if players[0].me else 1
+	var lines := ["%s: %s    %s: %s" % [_name(me), choices[me], _name(1 - me), choices[1 - me]]]
 	for event in events:
 		var line := "%s's %s hits %s for %d" % [_name(event.attacker), event.attack, _name(event.defender), event.damage]
 		if event.has("speeds"):
@@ -151,12 +152,25 @@ func _name(index: int) -> String:
 
 func _build_world(stage: Dictionary) -> void:
 	var info: Dictionary = stage.info
+	# A sky in the stage's colour, not a flat background: metallic skins
+	# (Chrome) show only reflections, and a flat colour gives them nothing to
+	# reflect - they'd render black.
+	var tint: Array = info.get("sky", [0.5, 0.6, 0.8])
+	var sky_color := Color(tint[0], tint[1], tint[2])
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = sky_color.darkened(0.15)
+	sky_material.sky_horizon_color = sky_color.lightened(0.35)
+	# The sky's lower half is what metal reflects downward and what shows
+	# past the stage's edges: keep it light.
+	sky_material.ground_horizon_color = sky_color.lightened(0.35)
+	sky_material.ground_bottom_color = sky_color.lightened(0.1)
+	var sky := Sky.new()
+	sky.sky_material = sky_material
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	var sky: Array = info.get("sky", [0.5, 0.6, 0.8])
-	environment.background_color = Color(sky[0], sky[1], sky[2])
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.6, 0.6, 0.65)
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -165,14 +179,17 @@ func _build_world(stage: Dictionary) -> void:
 	add_child(sun)
 	add_child(stage.model)
 
+	# This player stands on the screen's left (spawns[1], from the camera's
+	# side), the opponent on the right.
 	var spawns: Array = info.spawns
 	for i in 2:
 		var character: Dictionary = players[i].character
 		fighters.append({"hp": character.stats.hp, "speed": character.stats.speed, "attacks": character.stats.attacks})
 		var body: Node3D = character.model
 		add_child(body)
-		body.position = Vector3(spawns[i][0], spawns[i][1], spawns[i][2])
-		var other: Array = spawns[1 - i]
+		var at: Array = spawns[1] if players[i].me else spawns[0]
+		var other: Array = spawns[0] if players[i].me else spawns[1]
+		body.position = Vector3(at[0], at[1], at[2])
 		body.look_at(Vector3(other[0], body.position.y, other[2]), Vector3.UP, true)
 		bodies.append(body)
 		var voice := AudioStreamPlayer3D.new()
@@ -203,6 +220,9 @@ func _build_hud() -> void:
 		hp_labels.append(label)
 		hp_bars.append(hp)
 		health.add_child(UI.column([label, hp]))
+	# This player's bar on the left, like their fighter.
+	if players[1].me:
+		health.move_child(health.get_child(1), 0)
 	root.add_child(health)
 	turn_label = UI.label("", 26, Color(1, 0.9, 0.5))
 	root.add_child(turn_label)

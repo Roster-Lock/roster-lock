@@ -4,7 +4,7 @@ extends Control
 var status: Label
 
 func _ready() -> void:
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(UI.background(Color(0.08, 0.09, 0.12)))
 	var root := UI.screen("Roster Lock Brawl")
 	add_child(root)

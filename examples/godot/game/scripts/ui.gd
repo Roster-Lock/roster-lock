@@ -27,6 +27,9 @@ static func row(children: Array = []) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	for child in children:
+		# A row gives a label no width to wrap in - it would wrap every letter.
+		if child is Label and child.custom_minimum_size.x == 0:
+			child.autowrap_mode = TextServer.AUTOWRAP_OFF
 		box.add_child(child)
 	return box
 
@@ -47,5 +50,5 @@ static func bar(max_value := 1.0) -> ProgressBar:
 static func background(color: Color) -> ColorRect:
 	var rect := ColorRect.new()
 	rect.color = color
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return rect

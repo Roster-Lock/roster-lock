@@ -8,6 +8,8 @@
 #   --autoplay           pick, queue and fight without input; prints the
 #                        result as "RESULT {json}" and quits (used by tests)
 #   --character=ID --stage=ID   autoplay's picks (default: random)
+#   --screenshots=FOLDER  saves a PNG of each screen (and every few seconds of
+#                        the fight) there - for checking the UI without watching
 extends Node
 
 const SCREENS := {
@@ -58,6 +60,25 @@ func _ready() -> void:
 func go(screen: String) -> void:
 	var node: Node = load(SCREENS[screen]).new()
 	main.show_screen(node)
+	if args.has("screenshots"):
+		_screenshot(screen, node)
+
+var _shots := 0
+
+# A screenshot shortly after a screen appears, then every 3s while it's up.
+func _screenshot(screen: String, node: Node) -> void:
+	var folder: String = args.screenshots
+	DirAccess.make_dir_recursive_absolute(folder)
+	var delay := 1.0
+	while is_instance_valid(node) and node.is_inside_tree():
+		await get_tree().create_timer(delay).timeout
+		if not is_instance_valid(node) or not node.is_inside_tree():
+			return
+		await RenderingServer.frame_post_draw
+		_shots += 1
+		var path := folder.path_join("%s-%02d-%s.png" % [display_name, _shots, screen])
+		get_viewport().get_texture().get_image().save_png(path)
+		delay = 3.0
 
 func now_ms() -> int:
 	return int(Time.get_unix_time_from_system() * 1000.0)

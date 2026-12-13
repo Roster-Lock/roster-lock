@@ -176,7 +176,8 @@ func write_stage(id: String, stage_name: String) -> void:
 		"forest":
 			add_part(root, "Ground", box(Vector3(30, 0.2, 30)), Vector3(0, -0.1, 0), color(0.25, 0.45, 0.2))
 			for i in 28:
-				var angle := rng.randf() * TAU
+				# Around the clearing, but not between the camera (+X) and the fighters.
+				var angle := rng.randf_range(deg_to_rad(40), deg_to_rad(320))
 				var distance := rng.randf_range(4.5, 13.0)
 				var at := Vector3(cos(angle) * distance, 0, sin(angle) * distance)
 				var height := rng.randf_range(2.5, 5.0)
@@ -184,7 +185,7 @@ func write_stage(id: String, stage_name: String) -> void:
 				add_part(root, "Leaves%d" % i, cylinder(0.0, rng.randf_range(0.9, 1.5), height * 0.75),
 					at + Vector3(0, height * 0.45 + height * 0.375, 0), color(0.1, rng.randf_range(0.35, 0.5), 0.15))
 			for i in 8:
-				var angle := rng.randf() * TAU
+				var angle := rng.randf_range(deg_to_rad(40), deg_to_rad(320))
 				add_part(root, "Rock%d" % i, sphere(rng.randf_range(0.25, 0.6)),
 					Vector3(cos(angle) * 3.5, 0.1, sin(angle) * 3.5), color(0.45, 0.45, 0.45))
 			info.sky = [0.6, 0.75, 0.65]

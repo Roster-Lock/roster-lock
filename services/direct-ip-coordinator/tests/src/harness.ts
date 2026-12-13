@@ -69,6 +69,7 @@ export async function startCoordinator(): Promise<Coordinator> {
           machineId: player.machineId, publicKey: player.publicKey, displayName: player.machineId, playerCount: 1,
         })),
         webhookKeyNonce: ROOM_WEBHOOK_KEY.generateNonce(),
+        pluginManifestCommit: null,
         timestamp: Date.now(),
       };
       // The per-room key a matchmaker would hand relay-server, which signs

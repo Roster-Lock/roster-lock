@@ -95,6 +95,9 @@ export class MatchmakingQueue {
   }
 
   join(user: QueuedUser) {
+    // Requeuing means any earlier match this machine was in is over; drop it
+    // so /status doesn't hand back the finished room.
+    this.forgetMatchesOf(user.publicKey, user.rosterConfigHash);
     const list = this.getUserQueue(user.rosterConfigHash);
     for(const node of list) {
       if(node.publicKey === user.publicKey) {
@@ -121,10 +124,10 @@ export class MatchmakingQueue {
     for(const match of this.matches.get(rosterConfigHash) ?? []) {
       for(const machine of match.machines) {
         if(machine.publicKey === publicKey) {
+          clearTimeout(match.timeout);
           match.timeout = setTimeout(() => {
             this.staleMatch(rosterConfigHash, match.matchId);
           }, 60 * 1000);
-          clearTimeout(match.timeout);
           return match.roomStatus;
         }
       }
@@ -178,7 +181,7 @@ export class MatchmakingQueue {
     try {
       const room = await createMatch(match);
 
-      const matchObj = {
+      const matchObj: Match = {
         ...match,
         matchId: crypto.randomUUID(),
         roomStatus: {
@@ -187,7 +190,7 @@ export class MatchmakingQueue {
           url: PUBLIC_RELAY_SERVER_URL
         },
         timeout: setTimeout(() => {
-          this.staleMatch(hash, room.roomId);
+          this.staleMatch(hash, matchObj.matchId);
         }, 60 * 1000)
       };
       const matchList = this.matches.get(hash) || [];
@@ -212,6 +215,17 @@ export class MatchmakingQueue {
       this.matches.set(hash, matchList);
       return matchObj;
     }
+  }
+
+  private forgetMatchesOf(publicKey: string, rosterHash: RosterHash) {
+    const matchList = this.matches.get(rosterHash);
+    if(!matchList) return;
+    const kept = matchList.filter(match => {
+      if(!match.machines.some(m => m.publicKey === publicKey)) return true;
+      clearTimeout(match.timeout);
+      return false;
+    });
+    this.matches.set(rosterHash, kept);
   }
 
   async staleMatch(rosterHash: string, matchId: string) {

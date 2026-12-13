@@ -29,6 +29,11 @@ async function main() {
   // Set GAME_SERVER before requiring datachannel-room.js - it reads
   // process.env.GAME_SERVER once, at module load time.
   process.env.GAME_SERVER = `ws://127.0.0.1:${port}/signaling`;
+  // game-headless's globals require these at load; this script never uses them.
+  for (const name of ["PUBLIC_RELAY_SERVER_URL", "MATCH_AGENT_URL", "PUBLIC_MATCHMAKER_URL"]) {
+    process.env[name] ??= "http://127.0.0.1:1";
+  }
+  process.env.MATCH_AGENT_AUTH ??= "unused";
 
   const { WebRTCRoom } = require("@roster-lock/game-coordinator-webrtc/dist/WRTCRoom");
   const { handleWebSocket } = require("@roster-lock/game-coordinator-webrtc/dist/ws-router");
@@ -46,12 +51,16 @@ async function main() {
 
   function createRoom() {
     console.log(`Creating room ${roomId}`);
+    // The relay's room-complete webhook body, as the coordinator receives it.
     WebRTCRoom.createRoom({
       matchmakerId: "test-matchmaker",
-      coordinatorId: "test-coordinator",
       roomId,
       rosterConfigHash: "test-hash",
-      users,
+      machines: users.map((u) => ({
+        machineId: u.userId, publicKey: u.publicKey, displayName: u.displayName, playerCount: 1,
+      })),
+      pluginManifestCommit: null,
+      webhookKeyNonce: "test-nonce",
     });
   }
 

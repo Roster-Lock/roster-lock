@@ -16,8 +16,8 @@ Roster Lock game needs, running locally.
   validated, the stage drawn from both players' picks), every machine
   downloads the final selection's pieces, the two games connect over WebRTC
   through the game coordinator, load the pieces' models and sounds, agree on
-  a shared random seed, and count down.
-- **Fight:** each turn both players lock in an attack - Wind-up beats
+  a shared random seed.
+- **Fight:** after a 3, 2, 1, GO! countdown (attacks unlock at GO), each turn both players lock in an attack - Wind-up beats
   Step-in, Step-in beats Normal, Normal beats Wind-up; the loser deals
   nothing. The same attack on both sides: both hit, the faster first (speed
   5.5 is 5 or 6, evenly), the slower only if still up; equal speeds hit

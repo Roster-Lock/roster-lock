@@ -3,8 +3,8 @@
 #    merged; then every machine downloads the final selection's pieces
 # 2. the WebRTC connection to the opponent, through the game coordinator
 # 3. loading the pieces' models, skins and sounds from their folders
-# 4. agreeing on a shared random seed (commit, then reveal)
-# 5. 3, 2, 1, go
+# 4. agreeing on a shared random seed (commit, then reveal), then both
+#    ready - the fight screen counts down
 extends Control
 
 const PHASES := {
@@ -22,7 +22,6 @@ var download_rows := {}
 var peer_status: Label
 var peer_steps := {}
 var load_status: Label
-var countdown: Label
 var piece_names := {}
 
 func _ready() -> void:
@@ -34,13 +33,10 @@ func _ready() -> void:
 	downloads = UI.column([UI.label("Downloads", 20)])
 	peer_status = UI.label("Opponent connection: waiting for the room", 18)
 	load_status = UI.label("", 18)
-	countdown = UI.label("", 64, Color(1, 0.85, 0.3))
-	countdown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(room_status)
 	root.add_child(downloads)
 	root.add_child(peer_status)
 	root.add_child(load_status)
-	root.add_child(countdown)
 	for piece_type in Game.lock.rosters:
 		for piece in Game.lock.rosters[piece_type]:
 			piece_names[piece.version.logic + piece.version.media] = piece.humanInfo.name
@@ -110,9 +106,6 @@ func run() -> void:
 		"players": players, "stage": stage, "link": link, "origins": origins,
 		"seed": combined.substr(0, 15).hex_to_int(), "final_selection": final_selection,
 	}
-	for text in ["3", "2", "1", "GO!"]:
-		countdown.text = text
-		await get_tree().create_timer(0.15 if Game.autoplay else 0.8).timeout
 	Game.go("fight")
 
 func run_room() -> Variant:
@@ -181,7 +174,6 @@ func _show_peer_steps() -> void:
 	peer_status.text = "\n".join(lines)
 
 func _fail(reason: String) -> void:
-	countdown.text = ""
 	load_status.text = reason
 	load_status.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
 	if Game.autoplay:

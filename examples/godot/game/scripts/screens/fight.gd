@@ -12,6 +12,7 @@ var voices := []            # an AudioStreamPlayer3D each
 var hp_bars := []
 var hp_labels := []
 var turn_label: Label
+var countdown: Label
 var log_label: Label
 var buttons := {}
 var picked := ""
@@ -32,6 +33,15 @@ func _ready() -> void:
 # ------------------------------------------------------------ the fight
 
 func run() -> void:
+	# 3, 2, 1, GO! in real seconds; the attack buttons stay disabled until
+	# the first turn starts after it.
+	for text in ["3", "2", "1", "GO!"]:
+		countdown.text = text
+		countdown.pivot_offset = countdown.size / 2
+		countdown.scale = Vector2(1.4, 1.4)
+		create_tween().tween_property(countdown, "scale", Vector2.ONE, 0.25)
+		await get_tree().create_timer(1.0).timeout
+	countdown.hide()
 	var me := 0 if players[0].me else 1
 	while fighters[0].hp > 0 and fighters[1].hp > 0:
 		turn += 1
@@ -239,4 +249,11 @@ func _build_hud() -> void:
 		attacks.add_child(button)
 	root.add_child(attacks)
 	root.add_child(UI.label("Wind-up beats Step-in, Step-in beats Normal, Normal beats Wind-up", 14, Color(0.75, 0.75, 0.75)))
+	countdown = UI.label("", 140, Color(1, 0.85, 0.3))
+	countdown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	countdown.add_theme_constant_override("outline_size", 12)
+	countdown.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	countdown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(countdown)
 	_update_hp()

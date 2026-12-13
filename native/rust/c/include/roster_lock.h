@@ -52,8 +52,26 @@ const char *rl_last_error(void);
 /* Frees a string the library returned. */
 void rl_free(char *string);
 
-/* The public key (hex) of an Ed25519 private key (64 hex characters). */
+/* ------------------------------------------------------------ machine keys
+ *
+ * A machine identifies itself to Roster Lock services - the relay's rooms, a
+ * matchmaker, a game coordinator - by an Ed25519 key, signing each request.
+ * These calls exist for those requests. They aren't a crypto library: a
+ * game's own cryptography should use one. */
+
+/* A new machine key: an Ed25519 private key (64 hex characters) from the OS
+ * random number generator. Keep it to stay the same machine. */
+rl_status rl_generate_private_key(char **out_hex);
+
+/* The public key (hex) of a machine key. */
 rl_status rl_public_key(const char *private_key_hex, char **out_hex);
+
+/* Signs a service request: Ed25519 over the canonical JSON of message_json
+ * (keys sorted, numbers as JavaScript prints them), as 128 hex characters -
+ * what the services verify. The message's fields are the service's (for
+ * example {"service": "join-queue", "publicKey": ..., "timestamp": ...}). */
+rl_status rl_sign_service_request(const char *private_key_hex,
+                                  const char *message_json, char **out_hex);
 
 /* ------------------------------------------------------------ pieces */
 

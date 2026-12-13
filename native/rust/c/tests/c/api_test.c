@@ -37,6 +37,20 @@ int main(int argc, char **argv) {
   CHECK(rl_public_key(PRIVATE_KEY, &public_key) == RL_OK);
   CHECK(public_key && strlen(public_key) == 64);
 
+  /* machine keys */
+  char *generated = NULL, *signature = NULL, *signature_again = NULL;
+  CHECK(rl_generate_private_key(&generated) == RL_OK);
+  CHECK(generated && strlen(generated) == 64);
+  CHECK(rl_sign_service_request(PRIVATE_KEY, "{\"service\":\"x\",\"t\":1.0}", &signature) == RL_OK);
+  CHECK(signature && strlen(signature) == 128);
+  /* canonical JSON: key order and 1.0 vs 1 don't change the signature */
+  CHECK(rl_sign_service_request(PRIVATE_KEY, "{\"t\":1,\"service\":\"x\"}", &signature_again) == RL_OK);
+  CHECK(signature && signature_again && strcmp(signature, signature_again) == 0);
+  CHECK(rl_sign_service_request(PRIVATE_KEY, "not json", &out) == RL_ERROR);
+  rl_free(generated);
+  rl_free(signature);
+  rl_free(signature_again);
+
   /* relay helpers */
   CHECK(rl_relay_urls("https://relay.example", "room-1", PRIVATE_KEY, 1765000000000, &out) == RL_OK);
   CHECK(out && strstr(out, "\"websocketUrl\":\"wss://relay.example/") && strstr(out, "sig="));

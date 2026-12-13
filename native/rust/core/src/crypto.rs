@@ -23,6 +23,11 @@ pub fn sign(private_key_hex: &str, message: &Value) -> Result<String, Error> {
     Ok(hex::encode(signature.to_bytes()))
 }
 
+/// Bytes as lowercase hex.
+pub fn hex_encode(bytes: &[u8]) -> String {
+    hex::encode(bytes)
+}
+
 /// The public key (hex) for a private key (hex).
 pub fn public_key_hex(private_key_hex: &str) -> Result<String, Error> {
     let key = SigningKey::from_bytes(&hex_bytes::<32>(private_key_hex, "private key")?);

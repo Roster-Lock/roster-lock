@@ -133,6 +133,30 @@ pub unsafe extern "C" fn rl_free(string: *mut c_char) {
     }
 }
 
+/// A new machine key (Ed25519 private key, hex). For Roster Lock service
+/// requests only - see roster_lock.h.
+#[no_mangle]
+pub extern "C" fn rl_generate_private_key(out_hex: *mut *mut c_char) -> RlStatus {
+    status(|| give(out_hex, roster_lock::generate_private_key()?))
+}
+
+/// Signs a Roster Lock service request: Ed25519 over the canonical JSON of
+/// `message_json`, as hex.
+#[no_mangle]
+pub extern "C" fn rl_sign_service_request(
+    private_key_hex: *const c_char,
+    message_json: *const c_char,
+    out_hex: *mut *mut c_char,
+) -> RlStatus {
+    status(|| {
+        let message = json_arg(message_json, "message_json")?;
+        give(
+            out_hex,
+            crypto::sign(text(private_key_hex, "private_key_hex")?, &message)?,
+        )
+    })
+}
+
 /// The public key (hex) of an Ed25519 private key (hex).
 #[no_mangle]
 pub extern "C" fn rl_public_key(

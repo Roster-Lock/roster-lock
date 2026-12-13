@@ -123,6 +123,74 @@ fn real_path(path: &str) -> PathBuf {
     }
 }
 
+// ---------------------------------------------------------------- RosterLockMachineKey
+
+/// This machine's identity to Roster Lock services: an Ed25519 key that signs
+/// requests to the relay (done for you by RosterLockRoom), a matchmaker and
+/// a game coordinator. It's for those requests only - a game's own
+/// cryptography should use a crypto library.
+#[derive(GodotClass)]
+#[class(base=RefCounted, init)]
+pub struct RosterLockMachineKey {
+    private_key: String,
+}
+
+#[godot_api]
+impl RosterLockMachineKey {
+    /// A new key from the OS random number generator.
+    #[func]
+    fn generate() -> Option<Gd<RosterLockMachineKey>> {
+        match roster_lock::generate_private_key() {
+            Ok(private_key) => Some(Gd::from_object(RosterLockMachineKey { private_key })),
+            Err(error) => {
+                godot_error!("RosterLockMachineKey: {error}");
+                None
+            }
+        }
+    }
+
+    /// A key saved earlier with private_key(); null if it isn't one.
+    #[func]
+    fn from_private_key(private_key: GString) -> Option<Gd<RosterLockMachineKey>> {
+        let private_key = private_key.to_string();
+        roster_lock::core::crypto::public_key_hex(&private_key)
+            .ok()
+            .map(|_| Gd::from_object(RosterLockMachineKey { private_key }))
+    }
+
+    /// The private key as hex, to save and for RosterLockRoom's request.
+    #[func]
+    fn private_key(&self) -> GString {
+        self.private_key.as_str().into()
+    }
+
+    /// The public key as hex: how services know this machine.
+    #[func]
+    fn public_key(&self) -> GString {
+        roster_lock::core::crypto::public_key_hex(&self.private_key)
+            .unwrap_or_default()
+            .as_str()
+            .into()
+    }
+
+    /// Signs a service request: Ed25519 over the canonical JSON of
+    /// `message` (keys sorted, whole-number floats as integers), as hex -
+    /// what the services verify. "" if `message` can't be JSON.
+    #[func]
+    fn sign_service_request(&self, message: VarDictionary) -> GString {
+        let result = variant_to_json(&message.to_variant()).and_then(|message| {
+            roster_lock::core::crypto::sign(&self.private_key, &message).map_err(|e| e.to_string())
+        });
+        match result {
+            Ok(signature) => signature.as_str().into(),
+            Err(error) => {
+                godot_error!("RosterLockMachineKey: {error}");
+                GString::new()
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- RosterLockPieces
 
 /// A pieces folder. Several running games may share one; rooms may share

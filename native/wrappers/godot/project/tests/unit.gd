@@ -13,6 +13,15 @@ func _initialize() -> void:
 	check(ClassDB.class_exists("RosterLockPieces"), "RosterLockPieces is registered")
 	check(ClassDB.class_exists("RosterLockRoom"), "RosterLockRoom is registered")
 
+	var key := RosterLockMachineKey.generate()
+	check(key.public_key().length() == 64, "a generated key has a public key")
+	check(RosterLockMachineKey.from_private_key("nope") == null, "a bad key is refused")
+	var same := RosterLockMachineKey.from_private_key(key.private_key())
+	check(same.public_key() == key.public_key(), "a saved key loads back")
+	var signature := key.sign_service_request({"service": "x", "t": 1.0})
+	check(signature.length() == 128, "signatures are 64 bytes of hex")
+	check(signature == same.sign_service_request({"t": 1, "service": "x"}), "canonical JSON: order and 1.0 don't matter")
+
 	var pieces := RosterLockPieces.new()
 	check(pieces.open({}).contains("piecesFolder"), "open needs piecesFolder")
 	check(not pieces.is_open(), "a failed open leaves it closed")

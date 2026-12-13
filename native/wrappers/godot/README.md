@@ -1,0 +1,62 @@
+# Roster Lock for Godot 4
+
+A GDExtension (Rust, [gdext](https://github.com/godot-rust/gdext)) over the
+`roster-lock` crate. Two classes:
+
+- **`RosterLockPieces`** (RefCounted): a pieces folder. Several running copies
+  of the game may share one.
+- **`RosterLockRoom`** (Node): runs one room on a background thread and emits
+  its events as signals on the main thread.
+
+```gdscript
+var pieces := RosterLockPieces.new()
+var error := pieces.open({"piecesFolder": "user://pieces"})
+# optional: "bundledFolders": [...], "staleClaimSeconds": 30
+
+var room := RosterLockRoom.new()
+add_child(room)
+room.phase_changed.connect(func(phase): print("phase ", phase))
+room.peer_download.connect(func(update): pass)  # every machine's progress
+room.completed.connect(func(final_selection, download_results):
+	# download_results[piece_type][piece_id].folder is where the piece's files are
+	pass)
+room.failed.connect(func(reason): print("room failed: ", reason))
+
+error = room.start({
+	"relayUrl": "https://relay.example",
+	"roomId": room_id,              # from your matchmaker
+	"privateKey": machine_key_hex,  # this machine's Ed25519 key
+	"playerSelections": {"0": {...}},
+	"lock": FileAccess.get_file_as_string("res://my-game.lock.json"),  # text or Dictionary
+}, pieces)
+```
+
+- `open` and `start` return `""` on success, otherwise the error. After a
+  room starts, problems arrive as `failed`. Exactly one of `completed` /
+  `failed` is the last signal.
+- `cancel()` (or removing the node from the tree) ends a running room; it
+  fails for every machine.
+- `user://` and `res://` paths are turned into real paths. Bundled pieces must
+  be real folders, not inside the exported `.pck`.
+- Godot's `JSON.parse_string` makes every number a float. The extension sends
+  whole numbers as integers, so a lock loaded that way validates the same as
+  anywhere else.
+
+## Building and testing
+
+```sh
+cd native/wrappers/godot
+cargo build                       # target/debug/libroster_lock_godot.so
+godot --headless --path project --import
+godot --headless --path project --script res://tests/unit.gd
+```
+
+`project/roster_lock.gdextension` points at `target/`; a game copies it and
+points the paths at the libraries it ships. The live-relay test in
+`core/machine-conformance` runs `project/tests/room.gd` as one machine of a
+room.
+
+**Known issue:** gdext 0.4 with Godot 4.8 can crash *on exit* the first time a
+project is imported headless (`--import`), after the import has finished; later
+runs are fine. It happens with any gdext 0.4 extension that registers a class.
+gdext 0.5 may fix it but needs Rust 1.94 (this workspace builds with 1.88).

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { createServer, Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -19,12 +20,14 @@ import { findCargo } from "./rust-toolchain.js";
 
 // native/rust machines run rooms against a real single-host relay - two
 // roster-lock-room binaries, and one alongside a C program on librosterlock
-// (native/rust/c/examples/room.c): the signed URLs, the WebSocket, the protocol, scripts
+// (native/rust/c/examples/room.c), and one alongside Godot running the
+// GDExtension (native/wrappers/godot/project/tests/room.gd): the signed URLs, the WebSocket, the protocol, scripts
 // the relay's final-selection comparison and the piece downloads, end to end.
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKSPACE = join(PACKAGE_DIR, "../../native/rust");
 const ROOM_BIN = join(WORKSPACE, "target/release/roster-lock-room");
 const C_ROOM_SOURCE = join(WORKSPACE, "c/examples/room.c");
+const GODOT_WRAPPER = join(PACKAGE_DIR, "../../native/wrappers/godot");
 const SINGLE_HOST_DIR = dirname(createRequire(import.meta.url).resolve("@roster-lock/relay-server-hosted/package.json"));
 
 const cargo = findCargo();
@@ -115,7 +118,28 @@ type Outcome = { ok: true, finalSelection: unknown, downloadResults: unknown } |
 
 type Join = { lock: RosterLockV1Config, piecesFolder: string };
 
-// Both programs print their result as the last stdout line: roster-lock-room
+// Godot ($GODOT, ~/.local/bin/godot or godot on PATH) with the extension
+// built, or undefined. The project is imported once first: with gdext 0.4 a
+// project's first headless import can crash on exit after finishing, so its
+// exit status is ignored.
+function prepareGodot(): string | undefined {
+  const candidates = [process.env.GODOT, join(homedir(), ".local/bin/godot"), "godot"].filter(Boolean) as Array<string>;
+  const godot = candidates.find((candidate) => {
+    try { execFileSync(candidate, ["--version", "--headless"], { stdio: "ignore" }); return true; }
+    catch { return false; }
+  });
+  if(!godot || !cargo) return undefined;
+  execFileSync(cargo, ["build"], { cwd: GODOT_WRAPPER, stdio: ["ignore", "ignore", "inherit"] });
+  try { execFileSync(godot, ["--headless", "--path", join(GODOT_WRAPPER, "project"), "--import"], { stdio: "ignore" }); }
+  catch { /* see above */ }
+  return godot;
+}
+
+// A program that joins a room: a path to run with the request on stdin, or a
+// function giving the command for a request written to a file.
+type Program = string | ((requestFile: string) => [string, Array<string>]);
+
+// All three programs print their result as the last stdout line: roster-lock-room
 // as {ok, ...}, room.c as the final room event.
 function toOutcome(last: any): Outcome {
   if(last.type === "completed") return { ok: true, finalSelection: last.finalSelection, downloadResults: last.downloadResults };
@@ -124,21 +148,29 @@ function toOutcome(last: any): Outcome {
 }
 
 function joinRoom(
-  baseUrl: string, roomId: string, machine: MachineDef, playerSelections: unknown, { lock, piecesFolder }: Join, program = ROOM_BIN,
+  baseUrl: string, roomId: string, machine: MachineDef, playerSelections: unknown, { lock, piecesFolder }: Join, program: Program = ROOM_BIN,
 ): Promise<Outcome> {
+  const request = JSON.stringify({
+    relayUrl: baseUrl, roomId, privateKey: machine.keys.privateSigningKey, playerSelections, lock, piecesFolder,
+  });
+  let command: string, args: Array<string> = [];
+  if(typeof program === "string") command = program;
+  else {
+    const file = `${piecesFolder}.request.json`;
+    writeFileSync(file, request);
+    [command, args] = program(file);
+  }
   return new Promise((resolve, reject) => {
-    const child = spawn(program, [], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", reject);
     child.on("exit", () => {
       try { resolve(toOutcome(JSON.parse(stdout.trim().split("\n").at(-1)!))); }
-      catch { reject(new Error(`${program} printed no result\n${stderr}`)); }
+      catch { reject(new Error(`${command} printed no result\n${stdout}\n${stderr}`)); }
     });
-    child.stdin.end(JSON.stringify({
-      relayUrl: baseUrl, roomId, privateKey: machine.keys.privateSigningKey, playerSelections, lock, piecesFolder,
-    }));
+    child.stdin.end(typeof program === "string" ? request : "");
   });
 }
 
@@ -270,4 +302,26 @@ describeIfCargo("native/rust machines on a live single-host relay", () => {
     expect(results.character.mage.origin).toBe("downloaded");
     expect(existsSync(join(results.character.mage.folder, "mage.json"))).toBe(true);
   }, 60_000);
+
+  it("a Rust machine and a Godot machine (the GDExtension) complete a room together", async (context) => {
+    const godot = prepareGodot();
+    if(!godot) return context.skip();
+    const project = join(GODOT_WRAPPER, "project");
+    const godotRoom: Program = (file) => [godot, ["--headless", "--path", project, "--script", "res://tests/room.gd", "--", file]];
+    const machines = [await generateMachineDef("rust-g", "Rust G"), await generateMachineDef("godot-h", "Godot H")];
+    const roomId = await newRoom(machines);
+    const [rust, fromGodot] = await Promise.all([
+      joinRoom(baseUrl, roomId, machines[0], { "0": { character: [HERO], stage: [stage("beach")] } }, { lock, piecesFolder: folder("g") }),
+      joinRoom(baseUrl, roomId, machines[1], { "0": { character: [MAGE], stage: [stage("forest")] } }, { lock, piecesFolder: folder("h") }, godotRoom),
+    ]);
+    expect(rust, JSON.stringify(rust)).toMatchObject({ ok: true });
+    expect(fromGodot, JSON.stringify(fromGodot)).toMatchObject({ ok: true });
+    if(!rust.ok || !fromGodot.ok) return;
+    // Godot's JSON.parse_string read the lock as floats; the extension sent
+    // whole numbers as integers, so both machines validated the same lock.
+    expect(canonicalJSONStringify(fromGodot.finalSelection)).toBe(canonicalJSONStringify(rust.finalSelection));
+    const results = fromGodot.downloadResults as Record<string, Record<string, { origin: string, folder: string }>>;
+    expect(results.character.mage.origin).toBe("downloaded");
+    expect(existsSync(join(results.character.mage.folder, "mage.json"))).toBe(true);
+  }, 120_000);
 });

@@ -1,0 +1,273 @@
+//! Roster Lock for Godot 4: two classes over the roster-lock crate.
+//!
+//! - `RosterLockPieces` (RefCounted): a pieces folder - `open({...})`.
+//! - `RosterLockRoom` (Node): runs one room on a background thread and emits
+//!   its events as signals from `_process`, on the main thread.
+//!
+//! Requests and options are Dictionaries with the same fields the C
+//! interface takes as JSON (native/rust/c/include/roster_lock.h). Godot
+//! paths (`user://`, `res://`) are turned into real paths.
+
+use godot::classes::{INode, Node, ProjectSettings};
+use godot::prelude::*;
+use roster_lock::core::pieces::{LocalPieceStore, PieceStore};
+use roster_lock::core::room::RoomEvent;
+use roster_lock::relay_client::{default_script_runners, spawn_room, RoomHandle, RoomRequest};
+use serde_json::{Map, Number, Value};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+struct RosterLockExtension;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for RosterLockExtension {}
+
+// ---------------------------------------------------------------- Variant <-> JSON
+
+/// A Godot value as JSON. Whole-number floats become integers: JSON (and
+/// the TS side) has one number type, and Godot's JSON.parse_string turns
+/// every number into a float, so a lock loaded that way still reads
+/// `"count": 1`, not `1.0`.
+pub fn variant_to_json(value: &Variant) -> Result<Value, String> {
+    Ok(match value.get_type() {
+        VariantType::NIL => Value::Null,
+        VariantType::BOOL => Value::Bool(value.to::<bool>()),
+        VariantType::INT => Value::from(value.to::<i64>()),
+        VariantType::FLOAT => {
+            let float = value.to::<f64>();
+            if float.fract() == 0.0 && float.abs() <= 9_007_199_254_740_991.0 {
+                Value::from(float as i64)
+            } else {
+                Value::Number(
+                    Number::from_f64(float)
+                        .ok_or_else(|| format!("{float} isn't a JSON number"))?,
+                )
+            }
+        }
+        VariantType::STRING | VariantType::STRING_NAME | VariantType::NODE_PATH => {
+            Value::String(value.to::<GString>().to_string())
+        }
+        VariantType::ARRAY => Value::Array(
+            value
+                .to::<VarArray>()
+                .iter_shared()
+                .map(|item| variant_to_json(&item))
+                .collect::<Result<_, _>>()?,
+        ),
+        VariantType::PACKED_STRING_ARRAY => Value::Array(
+            value
+                .to::<PackedStringArray>()
+                .as_slice()
+                .iter()
+                .map(|s| Value::String(s.to_string()))
+                .collect(),
+        ),
+        VariantType::DICTIONARY => {
+            let mut object = Map::new();
+            for (key, item) in value.to::<VarDictionary>().iter_shared() {
+                let key = match key.get_type() {
+                    VariantType::STRING | VariantType::STRING_NAME => {
+                        key.to::<GString>().to_string()
+                    }
+                    _ => key.stringify().to_string(),
+                };
+                object.insert(key, variant_to_json(&item)?);
+            }
+            Value::Object(object)
+        }
+        other => return Err(format!("a {other:?} can't be sent as JSON")),
+    })
+}
+
+/// JSON as a Godot value: objects as Dictionaries, arrays as Arrays,
+/// integers as ints.
+pub fn json_to_variant(value: &Value) -> Variant {
+    match value {
+        Value::Null => Variant::nil(),
+        Value::Bool(b) => b.to_variant(),
+        Value::Number(n) => match n.as_i64() {
+            Some(int) => int.to_variant(),
+            None => n.as_f64().unwrap_or(f64::NAN).to_variant(),
+        },
+        Value::String(s) => GString::from(s.as_str()).to_variant(),
+        Value::Array(items) => {
+            let mut array = VarArray::new();
+            for item in items {
+                array.push(&json_to_variant(item));
+            }
+            array.to_variant()
+        }
+        Value::Object(fields) => {
+            let mut dictionary = VarDictionary::new();
+            for (key, item) in fields {
+                dictionary.set(GString::from(key.as_str()), json_to_variant(item));
+            }
+            dictionary.to_variant()
+        }
+    }
+}
+
+/// A Godot path (`user://pieces`, `res://bundled`) or an OS path, as an OS path.
+fn real_path(path: &str) -> PathBuf {
+    if path.starts_with("user://") || path.starts_with("res://") {
+        PathBuf::from(
+            ProjectSettings::singleton()
+                .globalize_path(path)
+                .to_string(),
+        )
+    } else {
+        PathBuf::from(path)
+    }
+}
+
+// ---------------------------------------------------------------- RosterLockPieces
+
+/// A pieces folder. Several running games may share one; rooms may share
+/// one RosterLockPieces.
+#[derive(GodotClass)]
+#[class(base=RefCounted, init)]
+pub struct RosterLockPieces {
+    store: Option<Arc<Mutex<LocalPieceStore>>>,
+}
+
+#[godot_api]
+impl RosterLockPieces {
+    /// Opens the pieces folder. options: `{"piecesFolder": "user://pieces",
+    /// "bundledFolders": [...], "staleClaimSeconds": 30}` (the last two
+    /// optional). Returns "" on success, else the error.
+    #[func]
+    fn open(&mut self, options: VarDictionary) -> GString {
+        let result = variant_to_json(&options.to_variant()).and_then(|options| {
+            roster_lock::open_piece_store_from_json(&options, real_path).map_err(|e| e.to_string())
+        });
+        match result {
+            Ok(store) => {
+                self.store = Some(Arc::new(Mutex::new(store)));
+                GString::new()
+            }
+            Err(error) => GString::from(error.as_str()),
+        }
+    }
+
+    #[func]
+    fn is_open(&self) -> bool {
+        self.store.is_some()
+    }
+}
+
+// ---------------------------------------------------------------- RosterLockRoom
+
+/// Runs one room. Add it to the tree, connect its signals, call start().
+/// Exactly one of `completed` or `failed` is emitted, last.
+#[derive(GodotClass)]
+#[class(base=Node, init)]
+pub struct RosterLockRoom {
+    room: Option<RoomHandle>,
+    base: Base<Node>,
+}
+
+#[godot_api]
+impl RosterLockRoom {
+    /// The room moved on: "user-selection", "all-selection-for-user-decryption",
+    /// "all-decryption-for-user-final", "user-download", "all-download", "ended".
+    #[signal]
+    fn phase_changed(phase: GString);
+
+    /// A machine's (this one's included) download progress:
+    /// `{publicKey, type, pieceType, pieceVersions, progress?, error?}`.
+    #[signal]
+    fn peer_download(update: VarDictionary);
+
+    /// The room succeeded. download_results is `{pieceType: {pieceId:
+    /// {folder, origin, pieceVersions, ...}}}`, folders as OS paths.
+    #[signal]
+    fn completed(final_selection: VarDictionary, download_results: VarDictionary);
+
+    #[signal]
+    fn failed(reason: GString);
+
+    /// Joins the room. request: `{"relayUrl", "roomId", "privateKey",
+    /// "playerSelections", "lock", "gameControlled"?}` - lock as a
+    /// Dictionary or as the lock file's text. Returns "" if the room
+    /// started; problems after that arrive as `failed`.
+    #[func]
+    fn start(&mut self, request: VarDictionary, pieces: Gd<RosterLockPieces>) -> GString {
+        if self.room.is_some() {
+            return "this RosterLockRoom is already running a room".into();
+        }
+        let Some(store) = pieces.bind().store.clone() else {
+            return "the RosterLockPieces isn't open".into();
+        };
+        let request = match variant_to_json(&request.to_variant())
+            .and_then(|request| RoomRequest::from_json(&request).map_err(|e| e.to_string()))
+        {
+            Ok(request) => request,
+            Err(error) => return GString::from(error.as_str()),
+        };
+        let store: Arc<Mutex<dyn PieceStore>> = store;
+        self.room = Some(spawn_room(request, default_script_runners(), store));
+        self.base_mut().set_process(true);
+        GString::new()
+    }
+
+    /// Stops a running room; it fails for every machine, and `failed` is
+    /// emitted with "cancelled".
+    #[func]
+    fn cancel(&mut self) {
+        if let Some(room) = &self.room {
+            room.cancel();
+        }
+    }
+
+    #[func]
+    fn is_running(&self) -> bool {
+        self.room.is_some()
+    }
+}
+
+#[godot_api]
+impl INode for RosterLockRoom {
+    fn process(&mut self, _delta: f64) {
+        let mut events = Vec::new();
+        if let Some(room) = &self.room {
+            while let Some(event) = room.try_event() {
+                let last = event.is_terminal();
+                events.push(event);
+                if last {
+                    break;
+                }
+            }
+        }
+        if events.last().is_some_and(RoomEvent::is_terminal) {
+            self.room = None;
+        }
+        for event in events {
+            let (signal, args) = match &event {
+                RoomEvent::Phase(phase) => (
+                    "phase_changed",
+                    vec![GString::from(phase.name()).to_variant()],
+                ),
+                RoomEvent::PeerDownload(update) => ("peer_download", vec![json_to_variant(update)]),
+                RoomEvent::Completed {
+                    final_selection,
+                    download_results,
+                } => (
+                    "completed",
+                    vec![
+                        json_to_variant(final_selection),
+                        json_to_variant(download_results),
+                    ],
+                ),
+                RoomEvent::Failed(reason) => {
+                    ("failed", vec![GString::from(reason.as_str()).to_variant()])
+                }
+            };
+            self.base_mut().emit_signal(signal, &args);
+        }
+    }
+
+    fn exit_tree(&mut self) {
+        // Leaving the tree ends the room, as freeing the node would.
+        self.cancel();
+    }
+}

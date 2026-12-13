@@ -6,6 +6,8 @@ that join relay rooms themselves instead of going through a match-agent.
 - **`client/<lang>`** (elsewhere in the repo) talks to a running match-agent.
 - **`native/<lang>`** *is* the room client: it speaks the relay protocol,
   validates selections, runs selection scripts and fetches pieces.
+- **`native/wrappers/<engine>`** exposes the Rust one to a game engine
+  (Godot so far); see [wrappers/README.md](wrappers/README.md).
 
 | Language | Folder | Status |
 |---|---|---|

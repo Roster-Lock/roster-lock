@@ -5,10 +5,9 @@
 
 use base64::Engine;
 use roster_lock::core::room::{Job, Room, RoomEvent, RoomMachine, RoomSecrets, RoomSetup};
+use roster_lock::core::selection::ScriptRunner;
 use roster_lock::core::Error;
 use roster_lock::core::{canonical_json, crypto, piece_version, prng, selection};
-use roster_lock::plugins::untrusted::config::json::JsonConfig;
-use roster_lock::plugins::untrusted::script::lua::LuaScriptRunner;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -64,9 +63,7 @@ fn room_step(room: &mut Room, now_ms: u64) -> Result<Value, Error> {
                     game_controlled,
                     user_inputs,
                 } => {
-                    let mut runner = LuaScriptRunner {
-                        config_parsers: vec![Box::new(JsonConfig)],
-                    };
+                    let mut runner = roster_lock::default_script_runner();
                     let result = selection::run_selection(
                         &lock,
                         &game_controlled,
@@ -201,7 +198,7 @@ fn handle(op: &str, input: &Value, sessions: &mut Sessions) -> Result<Value, Err
             "implementation": concat!("rust (roster-lock ", env!("CARGO_PKG_VERSION"), ")"),
             "protocolVersion": ADAPTER_PROTOCOL_VERSION,
             "ops": OPS,
-            "scriptExtensions": [".lua"],
+            "scriptExtensions": roster_lock::default_script_runner().extensions(),
         })),
         "canonicalJson" => Ok(json!(canonical_json::to_string(field(input, "value")?))),
         "sha256Json" => Ok(json!(canonical_json::sha256_hex(field(input, "value")?))),
@@ -287,26 +284,17 @@ fn handle(op: &str, input: &Value, sessions: &mut Sessions) -> Result<Value, Err
                 .collect::<Result<Vec<_>, Error>>()
                 .map(Value::Array)
         }
-        "runScript" => {
-            let seeds = string_list(field(input, "randomSeeds")?)?;
-            let entry = field(input, "entryScript")?;
-            roster_lock::plugins::untrusted::script::lua::run_lock_script(
-                field(input, "config")?,
-                field(input, "purpose")?,
-                &seeds,
-                str_field(entry, "src")?,
-                entry.get("method").and_then(Value::as_str),
-                &[&JsonConfig],
-            )
-            .map_err(Error::new)
-        }
+        "runScript" => roster_lock::default_script_runner().run(
+            field(input, "config")?,
+            &string_list(field(input, "randomSeeds")?)?,
+            field(input, "purpose")?,
+            field(input, "entryScript")?,
+        ),
         "runSelection" => roster_lock::core::selection::run_selection(
             field(input, "config")?,
             input.get("gameControlled").unwrap_or(&Value::Null),
             field(input, "userInputs")?,
-            &mut LuaScriptRunner {
-                config_parsers: vec![Box::new(JsonConfig)],
-            },
+            &mut roster_lock::default_script_runner(),
         ),
         other => Err(Error::new(format!("unknown op {other}"))),
     }

@@ -16,16 +16,33 @@ pub mod sqlite_index;
 pub type ScriptRunners =
     std::sync::Arc<dyn Fn() -> Box<dyn roster_lock_core::selection::ScriptRunner> + Send + Sync>;
 
-/// The script runners this build includes: Lua, with JSON configs.
+/// The script runners this build includes - Lua, and TypeScript/JavaScript
+/// with `untrusted-script-ts` - picked by the entry script's extension, with
+/// JSON configs.
 #[cfg(all(feature = "untrusted-script-lua", feature = "untrusted-config-json"))]
 pub fn default_script_runners() -> ScriptRunners {
+    std::sync::Arc::new(|| Box::new(default_script_runner()))
+}
+
+/// One runner covering every script language this build includes.
+#[cfg(all(feature = "untrusted-script-lua", feature = "untrusted-config-json"))]
+pub fn default_script_runner() -> roster_lock_plugins::untrusted::script::ByExtension {
     use roster_lock_plugins::untrusted::config::json::JsonConfig;
-    use roster_lock_plugins::untrusted::script::lua::LuaScriptRunner;
-    std::sync::Arc::new(|| {
-        Box::new(LuaScriptRunner {
+    use roster_lock_plugins::untrusted::script::{lua, ByExtension};
+    let runners = ByExtension::default().with(
+        lua::LUA_FILES.extensions,
+        lua::LuaScriptRunner {
             config_parsers: vec![Box::new(JsonConfig)],
-        })
-    })
+        },
+    );
+    #[cfg(feature = "untrusted-script-ts")]
+    let runners = runners.with(
+        roster_lock_plugins::untrusted::script::ts::TS_FILES.extensions,
+        roster_lock_plugins::untrusted::script::ts::TsScriptRunner {
+            config_parsers: vec![Box::new(JsonConfig)],
+        },
+    );
+    runners
 }
 
 /// The download plugins this build includes.

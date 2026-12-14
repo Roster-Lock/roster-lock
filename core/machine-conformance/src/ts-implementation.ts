@@ -11,6 +11,7 @@ import { runSelection, calculatePieceVersion } from "@roster-lock/shared";
 import { getScriptGlobals, parseScriptConfigs, canonicalScriptPath } from "@roster-lock/plugin-runtime";
 import type { RosterLockV1Config, ScriptStarter, UntrustedScript, UntrustedConfig } from "@roster-lock/types";
 import luaModule from "@roster-lock/untrusted-lua";
+import tsModule from "@roster-lock/untrusted-ts";
 import jsonConfigModule from "@roster-lock/untrusted-config-json";
 import json5ConfigModule from "@roster-lock/untrusted-config-json5";
 
@@ -25,7 +26,10 @@ type EngineAsset = RosterLockV1Config["engine"]["pieceDefinitions"][string]["ass
 const LUA_RUNNER: UntrustedScript<any> = (luaModule as unknown as { default?: UntrustedScript<any> }).default
   ?? (luaModule as unknown as UntrustedScript<any>);
 
-const SCRIPT_RUNNERS: Array<UntrustedScript<any>> = [LUA_RUNNER];
+const TS_RUNNER: UntrustedScript<any> = (tsModule as unknown as { default?: UntrustedScript<any> }).default
+  ?? (tsModule as unknown as UntrustedScript<any>);
+
+const SCRIPT_RUNNERS: Array<UntrustedScript<any>> = [LUA_RUNNER, TS_RUNNER];
 
 const CONFIG_PLUGINS: Array<UntrustedConfig> = [jsonConfigModule, json5ConfigModule].map((module) => (
   (module as unknown as { default?: UntrustedConfig }).default ?? (module as unknown as UntrustedConfig)

@@ -382,6 +382,9 @@ importers:
       '@roster-lock/untrusted-lua':
         specifier: workspace:*
         version: link:../../plugins/untrusted/script/lua
+      '@roster-lock/untrusted-ts':
+        specifier: workspace:*
+        version: link:../../plugins/untrusted/script/ts
       '@roster-lock/utils':
         specifier: workspace:*
         version: link:../utils

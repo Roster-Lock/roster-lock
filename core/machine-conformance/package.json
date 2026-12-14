@@ -20,6 +20,7 @@
     "@roster-lock/untrusted-config-json": "workspace:*",
     "@roster-lock/untrusted-config-json5": "workspace:*",
     "@roster-lock/untrusted-lua": "workspace:*",
+    "@roster-lock/untrusted-ts": "workspace:*",
     "@roster-lock/utils": "workspace:*"
   },
   "devDependencies": {

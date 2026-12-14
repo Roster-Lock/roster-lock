@@ -489,4 +489,67 @@ export function scriptConfig(source: string): RosterLockV1Config {
   return config;
 }
 
+// ---------------------------------------------------------------- TS/JS script globals
+
+// Script runners only have to agree on what the shared library gives them
+// (rust-sdk 5.2): the inputs, the seeded RNG, piece meta and what an import
+// resolves to. Engine-specific behaviour (gas use, error text, number
+// formatting) isn't compared, so floats are scaled to integers. Each case runs
+// as "conformance.<ext>" for every TS/JS extension the adapter has.
+const TS_SCRIPTS: Record<string, string> = {
+  "ts/lib/limits.ts": `export const maxPower: number = 5;`,
+  "ts/lib/nested.js": `import { maxPower } from "./limits"; import values from "../../data/values.json"; export default [maxPower, values.base];`,
+  "ts/lib/index.ts": `export const fromIndex = "index";`,
+};
+
+const PURPOSES: Record<string, ScriptPurposeInput> = {
+  "piece-user-validation": VALIDATION_PURPOSE,
+  "piece-merge": { type: "piece-merge", pieceType: "stage", users: [`${PK_A}:0`, `${PK_B}:0`], input: { [`${PK_A}:0`]: [stage("beach")], [`${PK_B}:0`]: [stage("forest")] } },
+  "global-validation": { type: "global-validation", pieceTypes: ["character", "stage"], users: [`${PK_A}:0`], input: { [`${PK_A}:0`]: { character: [HERO], stage: [stage("beach")] } } },
+};
+
+export const TS_GLOBALS_CASES: Array<{ name: string, source: string, purpose?: ScriptPurposeInput, method?: string }> = [
+  ...Object.entries(PURPOSES).map(([name, purpose]) => ({
+    name: `sees its ${name} globals`,
+    purpose,
+    source: `function main() {
+      const g: any = globalThis;
+      return [scriptPurpose, g.pieceType ?? null, g.pieceTypes ?? null, g.users ?? null, selection];
+    }`,
+  })),
+  {
+    name: "draws from the seeded RNG",
+    source: `function main() {
+      const scaled = (n: number) => Math.floor(n * 1e9);
+      return [scaled(Math.random()), scaled(randomFloat()), randomInt(0, 10), randomInt(-5, 5), randomInt(3, 3), shuffleIndexes(6), shuffleIndexes(0)];
+    }`,
+  },
+  { name: "randomInt with min > max fails", source: `function main() { return randomInt(3, 1); }` },
+  { name: "reads piece meta", source: `function main() { return [getPieceMeta("character", "hero"), getPieceMeta("character", "mage")]; }` },
+  { name: "reads available pieces", source: `function main() { return getAvailablePieces("character"); }` },
+  { name: "can't read unrelated piece types", source: `function main() { return [getAvailablePieces("stage"), getPieceMeta("stage", "beach")]; }` },
+  {
+    name: "imports scripts and configs, relative to each file",
+    source: `async function main() { const nested = await import("./ts/lib/nested.js"); return nested.default; }`,
+  },
+  {
+    name: "imports a directory's index file and a module without its extension",
+    source: `async function main() { const a = await import("./ts/lib"); const b = await import("/ts/lib/limits"); return [a.fromIndex, b.maxPower]; }`,
+  },
+  { name: "fails on a missing import", source: `async function main() { return (await import("./ts/lib/missing.ts")).default; }` },
+  { name: "fails on an import above the script root", source: `async function main() { return (await import("../outside.ts")).default; }` },
+  { name: "has no Date", source: `function main() { return typeof Date; }` },
+  { name: "uses a different entry method", source: `function check() { return "from check"; }`, method: "check" },
+  { name: "fails when main is missing", source: `function other() { return true; }` },
+];
+
+export function tsScriptConfig(source: string, extension: string): RosterLockV1Config {
+  const config = makeLock();
+  for(const [path, content] of Object.entries(TS_SCRIPTS)){
+    config.selection.scriptDictionary[path] = { content };
+  }
+  config.selection.scriptDictionary[`conformance${extension}`] = { content: source };
+  return config;
+}
+
 export { VALIDATION_PURPOSE };

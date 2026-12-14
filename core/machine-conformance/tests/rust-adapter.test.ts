@@ -16,7 +16,7 @@ const cargo = findCargo();
 if(cargo){
   // Built here rather than in beforeAll: the suite needs the adapter's path
   // when it registers its tests. Incremental, so cheap after the first run.
-  execFileSync(cargo, ["build", "--release", "--bin", "roster-lock-conformance-adapter"], {
+  execFileSync(cargo, ["build", "--release", "--bin", "roster-lock-conformance-adapter", "--features", "untrusted-script-ts"], {
     cwd: WORKSPACE, stdio: ["ignore", "ignore", "inherit"],
   });
 }

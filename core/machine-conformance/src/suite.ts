@@ -8,7 +8,7 @@ import { TS_IMPLEMENTATION, errorMessage } from "./ts-implementation.js";
 import { registerRoomChecks } from "./room-checks.js";
 import {
   JSON_VALUES, PIECE_FILE_SETS, SELECTION_CASES, PRNG_CASES, SCRIPT_CASES, SCRIPT_RANDOM_SEEDS,
-  VALIDATION_PURPOSE, scriptConfig,
+  VALIDATION_PURPOSE, scriptConfig, TS_GLOBALS_CASES, tsScriptConfig,
 } from "./cases.js";
 
 // Injected, like the relay suite's ConformanceTestApi, so this package never
@@ -195,6 +195,27 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       }
     });
 
+    // Only what the shared library supplies is compared (rust-sdk 5.2), for
+    // each TS/JS extension the adapter runs.
+    describe("TS/JS script globals (protocol 8, rust-sdk 5.2)", () => {
+      for(const extension of [".ts", ".js"]){
+        for(const { name, source, purpose, method } of TS_GLOBALS_CASES){
+          // Type annotations only parse as .ts.
+          const body = extension === ".ts" ? source : stripTypes(source);
+          it(`${extension}: ${name}`, async (ctx) => {
+            if(!hello.ops.includes("runScript")) ctx.skip("adapter doesn't implement runScript");
+            if(!hello.scriptExtensions.includes(extension)) ctx.skip(`adapter has no ${extension} runner`);
+            await expectSameAsReference("runScript", {
+              config: tsScriptConfig(body, extension),
+              randomSeeds: SCRIPT_RANDOM_SEEDS,
+              purpose: purpose ?? VALIDATION_PURPOSE,
+              entryScript: { src: `conformance${extension}`, method },
+            });
+          }, 30_000);
+        }
+      }
+    });
+
     registerRoomChecks({ describe, it, expect }, {
       client: () => client,
       supports: (op) => hello.ops.includes(op),
@@ -208,4 +229,10 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       }
     });
   });
+}
+
+// The TS globals cases use only ": type" annotations on parameters and
+// constants; drop them for the .js runs.
+function stripTypes(source: string){
+  return source.replace(/(\w|\))\s*:\s*(any|number|string|boolean)\b/g, "$1");
 }

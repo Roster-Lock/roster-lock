@@ -40,7 +40,12 @@ const basicInput = {
 
 describe('runTSScript', () => {
   it('declares a runtime version', () => {
-    expect(TS_RUNNER.runtimeVersion).toBe(1);
+    expect(TS_RUNNER.runtimeVersion).toBe(2);
+  });
+
+  it('has no Date, so scripts cannot read the host clock or time zone', async () => {
+    const result = await run(makeGlobals(), `function main() { return typeof Date; }`);
+    expect(result).toBe('undefined');
   });
 
   it('resolves imports relative to the importing module, including nested ones', async () => {

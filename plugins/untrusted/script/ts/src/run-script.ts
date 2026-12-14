@@ -1,6 +1,6 @@
 
 import { UntrustedScript } from "@roster-lock/types";
-import { newQuickJSAsyncWASMModule, QuickJSContext } from "quickjs-emscripten";
+import { DefaultIntrinsics, newQuickJSAsyncWASMModule, QuickJSContext } from "quickjs-emscripten";
 import { extractQuickJSError } from "./error";
 import { transpileModule, ModuleKind, ScriptTarget } from "typescript";
 
@@ -23,7 +23,9 @@ export const runTSScript: UntrustedScript<string>["runScript"] = async function(
   globals, input, scriptRaw, initialMethod, scriptPath
 ){
   const QuickJS = await getQuickJSPromise();
-  const vm = QuickJS.newContext();
+  // No Date: QuickJS reads the host clock and local time zone, so a script
+  // using it could disagree between machines. It fails loudly instead.
+  const vm = QuickJS.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } });
 
   try {
 

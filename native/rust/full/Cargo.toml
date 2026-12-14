@@ -25,6 +25,7 @@ default = [
     "relay-client",
     "piece-store-sqlite",
     "untrusted-script-lua",
+    "untrusted-script-ts",
     "untrusted-config-json",
     "download-protocol-http",
     "download-compression-gzip",
@@ -38,8 +39,8 @@ relay-client = ["dep:tungstenite", "dep:ureq"]
 # game with its own index implements roster_lock_core::pieces::PieceIndex.
 piece-store-sqlite = ["dep:rusqlite"]
 untrusted-script-lua = ["roster-lock-plugins/untrusted-script-lua"]
-# TypeScript/JavaScript scripts (QuickJS + oxc). Not on by default: it adds
-# several MB; turn it on for locks that use .ts/.js scripts.
+# TypeScript/JavaScript scripts (QuickJS + oxc). On by default so every lock
+# runs; a game whose locks only use Lua can leave it out to save several MB.
 untrusted-script-ts = ["roster-lock-plugins/untrusted-script-ts"]
 untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
 download-protocol-http = ["roster-lock-plugins/download-protocol-http"]

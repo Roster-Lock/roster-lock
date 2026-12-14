@@ -24,6 +24,7 @@ getrandom = "0.2"
 default = [
     "relay-client",
     "untrusted-script-lua",
+    "untrusted-script-ts",
     "untrusted-config-json",
     "download-protocol-http",
     "download-compression-gzip",
@@ -32,6 +33,7 @@ default = [
 ]
 relay-client = ["roster-lock/relay-client"]
 untrusted-script-lua = ["roster-lock/untrusted-script-lua"]
+untrusted-script-ts = ["roster-lock/untrusted-script-ts"]
 untrusted-config-json = ["roster-lock/untrusted-config-json"]
 download-protocol-http = ["roster-lock/download-protocol-http"]
 download-compression-gzip = ["roster-lock/download-compression-gzip"]

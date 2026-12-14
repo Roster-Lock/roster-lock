@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/untrusted-ts",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Run typescript and javascript in an untrusted environment",
   "repository": {
     "type": "git",

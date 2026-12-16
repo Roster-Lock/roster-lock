@@ -12,7 +12,7 @@ impl JsHost for TestHost {
                 "randomInt({min}, {max}): min must not be greater than max"
             ))
         } else {
-            Ok(max - 1)
+            Ok(max)
         }
     }
     fn shuffle_indexes(&mut self, length: i64) -> Result<String, String> {
@@ -100,7 +100,7 @@ fn compiles_enums_and_namespaces() {
 fn uses_host_functions() {
     assert_eq!(
         run("function main() { return [Math.random(), randomFloat(), randomInt(1, 5), shuffleIndexes(3), getPieceMeta('x', 'hero').id, getAvailablePieces('x')]; }"),
-        Ok(json!([0.25, 0.25, 4, [0, 1, 2], "hero", ["a", "b"]]))
+        Ok(json!([0.25, 0.25, 5, [0, 1, 2], "hero", ["a", "b"]]))
     );
 }
 

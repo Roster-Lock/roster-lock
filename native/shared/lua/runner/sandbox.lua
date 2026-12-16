@@ -63,7 +63,7 @@ do
       low, high = integerArg(m, 1), integerArg(n, 2)
     end
     if low > high then error("bad argument #" .. (n == nil and 1 or 2) .. " to 'random' (interval is empty)", 2) end
-    return randomInt(low, high + 1)
+    return randomInt(low, high)
   end
   function math.randomseed() error("math.randomseed is disabled") end
 end

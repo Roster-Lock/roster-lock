@@ -251,7 +251,7 @@ mod tests {
                     "randomInt({min}, {max}): min must not be greater than max"
                 ))
             } else {
-                Ok(max - 1)
+                Ok(max)
             }
         }
         fn shuffle_indexes(&mut self, length: i64, start: i64) -> Result<String, String> {

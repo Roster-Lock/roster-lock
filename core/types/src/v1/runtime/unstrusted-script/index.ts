@@ -23,6 +23,7 @@ export type RequiredSource =
 // ScriptModule is kept for UntrustedScript.exportConfig's sake.
 export type ScriptGlobals<ScriptModule = unknown> = {
   randomFloat: ()=>number,
+  // An integer in [min, max] - both ends included.
   randomInt: (min: number, max: number)=>number,
   shuffleIndexes: (length: number, startOffset?: number)=>Array<number>,
   getPieceMeta: (pieceType: string, pieceId: string)=>any,

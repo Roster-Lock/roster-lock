@@ -12,7 +12,7 @@
 --   __rl_entry_path      the entry script's dictionary key, for require()
 --   __rl_input           the ScriptPurposeInput as JSON
 --   __rl_random_float()                 -> number in [0, 1)
---   __rl_random_int(min, max)           -> integer in [min, max)
+--   __rl_random_int(min, max)           -> integer in [min, max]
 --   __rl_shuffle_indexes(length, start) -> JSON array
 --   __rl_piece_meta(pieceType, pieceId) -> JSON object
 --   __rl_available_pieces(pieceType)    -> JSON array

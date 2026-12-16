@@ -142,9 +142,9 @@ describe('runLuaScript', () => {
   });
 
   describe('math.random (Lua 5.4 ranges)', () => {
-    // randomInt excludes its upper bound; returning max - 1 shows the highest
+    // randomInt includes its upper bound; returning max shows the highest
     // value math.random can produce.
-    const top = () => makeGlobals({}, { randomInt: (_min: number, max: number) => max - 1 }).globals;
+    const top = () => makeGlobals({}, { randomInt: (_min: number, max: number) => max }).globals;
     const bottom = () => makeGlobals({}, { randomInt: (min: number) => min }).globals;
 
     it('math.random() is a float from randomFloat', async () => {

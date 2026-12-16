@@ -153,14 +153,15 @@ impl ScriptRng {
         self.rng.next_f64()
     }
 
-    /// `randomInt(min, max)`: an integer in [min, max) - max excluded.
+    /// `randomInt(min, max)`: an integer in [min, max] - max included.
     pub fn next_int(&mut self, min: i64, max: i64) -> Result<i64, Error> {
         if min > max {
             return Err(Error::new(format!(
                 "randomInt({min}, {max}): min must not be greater than max"
             )));
         }
-        Ok((self.next_float() * (max - min) as f64).floor() as i64 + min)
+        // In f64, like the TS runtime's doubles, so a huge range can't overflow.
+        Ok((self.next_float() * (max as f64 - min as f64 + 1.0)).floor() as i64 + min)
     }
 
     /// `shuffleIndexes(length, offset)`: Fisher-Yates over offset..offset+length.
@@ -172,7 +173,7 @@ impl ScriptRng {
         }
         let mut result: Vec<i64> = (0..length).map(|i| i + offset).collect();
         for i in (1..result.len()).rev() {
-            let j = self.next_int(0, i as i64 + 1)? as usize;
+            let j = self.next_int(0, i as i64)? as usize;
             result.swap(i, j);
         }
         Ok(result)

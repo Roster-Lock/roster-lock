@@ -30,7 +30,7 @@ that join relay rooms themselves instead of going through a match-agent.
   only as done as the checks it passes; checks for ops an adapter doesn't
   implement yet are skipped.
 - **Shared assets** that must be byte-identical across languages live in
-  [`shared/`](shared/): the Lua 5.4 WebAssembly build and `runner.lua` every
+  [`shared/`](shared/): the Lua 5.4 WebAssembly build and the Lua runner every
   host runs scripts with ([shared/lua/README.md](shared/lua/README.md)).
 
 ## Running the conformance suite against an implementation

@@ -1,5 +1,5 @@
 //! Lua selection scripts (feature `untrusted-script-lua`): native Lua 5.4
-//! (vendored by mlua) running the shared native/shared/lua/runner.lua, which
+//! (vendored by mlua) running the shared native/shared/lua/runner/*.lua, which
 //! does the sandboxing, gas counting, ordered pairs/next and JSON conversion -
 //! so every machine running this gets the same results and gas use.
 
@@ -9,13 +9,20 @@ use roster_lock_core::selection::ScriptRunner;
 use serde_json::Value;
 use std::cell::RefCell;
 
-static RUNNER_LUA: &str = include_str!("../../../../../../shared/lua/runner.lua");
+/// The shared runner: its parts joined, in order, into one chunk. Keep the
+/// list in sync with RUNNER_PARTS in plugins/untrusted/script/lua/scripts/sync-runner.mjs.
+static RUNNER_LUA: &str = concat!(
+    include_str!("../../../../../../shared/lua/runner/prelude.lua"),
+    include_str!("../../../../../../shared/lua/runner/keys.lua"),
+    include_str!("../../../../../../shared/lua/runner/json.lua"),
+    include_str!("../../../../../../shared/lua/runner/sandbox.lua"),
+);
 
 /// The most memory one script run may use. Far beyond what selection scripts
 /// need; it stops a script from exhausting the game's memory.
 const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 
-/// What scripts reach outside the Lua sandbox (runner.lua's host contract).
+/// What scripts reach outside the Lua sandbox (the runner's host contract, in prelude.lua).
 /// JSON strings go across as-is: the runner decodes them.
 pub trait LuaHost {
     /// A number in [0, 1).

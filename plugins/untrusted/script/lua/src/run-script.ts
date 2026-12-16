@@ -2,10 +2,10 @@ import { UntrustedScript } from "@roster-lock/types";
 import { LuaEngine, LuaFactory } from "wasmoon";
 import { getOrCreate } from "./util";
 import { parseLuaError } from "./error";
-import { RUNNER_LUA } from "./runner-lua.generated";
+import { RUNNER_LUA } from "./runner-lua/index.generated";
 
 // The Lua side - sandbox, gas limit, ordered pairs/next, math.random,
-// require and the JSON codec - is native/shared/lua/runner.lua, the same
+// require and the JSON codec - is native/shared/lua/runner/*.lua, the same
 // chunk every Roster Lock host runs in the same Lua build (wasmoon's
 // glue.wasm). This file only passes strings and numbers across.
 

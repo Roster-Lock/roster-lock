@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { runLuaScript } from '../src/run-script';
-import { RUNNER_LUA } from '../src/runner-lua.generated';
+import { RUNNER_LUA } from '../src/runner-lua/index.generated';
 
-const SHARED = join(__dirname, '../../../../../native/shared/lua');
+import { readRunner, readRunnerPart, partConstName, RUNNER_PARTS } from '../scripts/sync-runner.mjs';
 
 const globals = {
   randomFloat: () => 0.5,
@@ -19,8 +17,13 @@ const input = { type: 'global-validation' as const, pieceTypes: [], users: [], i
 const run = (script: string) => runLuaScript(globals, input, script, 'main', 'main.lua');
 
 describe('shared runtime', () => {
-  it('embeds exactly native/shared/lua/runner.lua (run `pnpm run sync-runner` after editing it)', () => {
-    expect(RUNNER_LUA).toBe(readFileSync(join(SHARED, 'runner.lua'), 'utf8'));
+  it('embeds exactly native/shared/lua/runner/*.lua (run `pnpm run sync-runner` after editing them)', () => {
+    expect(RUNNER_LUA).toBe(readRunner());
+  });
+
+  it.each(RUNNER_PARTS)('embeds %s exactly', async (part) => {
+    const generated = await import(`../src/runner-lua/${part.replace(/\.lua$/, '.generated')}`);
+    expect(generated[partConstName(part)]).toBe(readRunnerPart(part));
   });
 });
 

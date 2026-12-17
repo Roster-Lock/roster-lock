@@ -65,6 +65,7 @@ the single-host relay ([`core/relay-server/single-host`](../../core/relay-server
 ```sh
 cd integration && pnpm test        # two copies of the game play two whole matches headless
 godot --headless --path game --script res://tests/rules_test.gd
+godot --headless --path game --script res://tests/message_bridge_test.gd
 godot --headless --path game --script res://tests/compile_all.gd
 ```
 

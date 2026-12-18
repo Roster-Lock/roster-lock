@@ -22,6 +22,16 @@ export function RoomDetailPage() {
   const gameConfigSynced = useRef(false);
   const roomRef = useRef<RoomData | null>(null);
   roomRef.current = room;
+  // The relay room this page handed to the host, so matchStatus events for
+  // some other match (an earlier room's) are ignored.
+  const relayRoomIdRef = useRef<string | null>(null);
+
+  useEffect(() => bridge.onMatchStatus((status) => {
+    if (status.relayRoomId !== relayRoomIdRef.current) return;
+    if (status.status === "error") {
+      setError(`Match failed: ${status.error ?? "unknown error"}`);
+    }
+  }), []);
 
   const refresh = () => {
     if (!account.token) return;
@@ -57,6 +67,7 @@ export function RoomDetailPage() {
       if (event.type === "GAME_HAS_STARTED") {
         const currentRoom = roomRef.current;
         if (!currentRoom) return;
+        relayRoomIdRef.current = event.payload.roomId;
         bridge.initiateRelay({
           relay: { url: event.payload.relayUrl, roomId: event.payload.roomId },
           rosterConfig: currentRoom.rosterConfig as RosterLockV1Config,

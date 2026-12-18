@@ -8,6 +8,7 @@ import {
   UpdateGameLauncherSettingsRequest, UpdateGameLauncherSettingsResponse,
   ValidateGameConfigRequest, ValidateGameConfigResponse,
   InitiateRelayEvent,
+  MatchStatusEvent,
 } from "@roster-lock/types";
 
 // This app is meant to run inside a host shell's <iframe> - it never talks
@@ -75,4 +76,11 @@ export async function validateGameConfig(
 
 export function initiateRelay(payload: InitiateRelayEvent): void {
   bridge.sendEvent(MATCHMAKER_BRIDGE_PATHS.initiateRelay, payload);
+}
+
+// The host's progress pushes for a match started by initiateRelay - including
+// "error" when the host gave up on it (e.g. the relay refused this machine).
+// Returns an unsubscribe.
+export function onMatchStatus(handler: (status: MatchStatusEvent) => void): () => void {
+  return bridge.onEvent(MATCHMAKER_BRIDGE_PATHS.matchStatus, handler);
 }

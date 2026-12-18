@@ -49,6 +49,13 @@ const relayPinSchema: z.ZodType<RelayPluginManifest> = z.object({
 export async function fetchRelayPin(url: URL): Promise<string | null> {
   const response = await fetch(url.href);
   if(response.status === 404) return null;
+  // The room's pin is per-room and authenticated - a 401/403 means the relay
+  // didn't accept this machine for the room (its publicKey isn't one the
+  // matchmaker registered, or the signature/timestamp is off), not a problem
+  // with the manifest itself.
+  if(response.status === 401 || response.status === 403){
+    throw new Error(`Relay rejected this machine for the room (${response.status}) - its publicKey may not match the one the matchmaker registered`);
+  }
   if(!response.ok) throw new Error(`Relay refused its plugin manifest pin (${response.status})`);
   const parsed = relayPinSchema.safeParse(await response.json());
   if(!parsed.success) throw new Error("Relay sent an invalid plugin manifest pin");

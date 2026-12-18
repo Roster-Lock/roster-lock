@@ -18,8 +18,10 @@
     "prepare": "pnpm run build",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@roster-lock/types": "workspace:*"
+  },
   "devDependencies": {
-    "@roster-lock/types": "workspace:*",
     "@types/node": "^25.9.1",
     "ajv": "^8.20.0",
     "rimraf": "^6.1.3",

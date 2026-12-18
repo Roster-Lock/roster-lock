@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-launcher-ikemen-go",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Runs Ikemen GO matches via its Quick-VS command line, driven by a roster-lock selection",
   "repository": {
     "type": "git",

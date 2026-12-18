@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/config-editor-cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A cli tool to build roster lock configs",
   "repository": {
     "type": "git",

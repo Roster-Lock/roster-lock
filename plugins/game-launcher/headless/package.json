@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-launcher-headless",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Test-only game-launcher: reports a configured result immediately, with no real process - for automated testing of the game-launcher/gameEnded pipeline without a real engine binary.",
   "license": "JSON",

@@ -6,7 +6,7 @@ import { createRelayRoom } from "./relay-client";
 import { gameCoordinatorFor, relayCoordinatorFor, GameCoordinatorConfig } from "./game-launchers";
 
 type JoinRequest = PublicUserProfile & { machineId: string };
-type WebSocketSession = { userId: string; identifier: string };
+type WebSocketSession = { userId: string; identifier: string; publicKey?: string };
 
 // Thrown from inside an updateRoomData()/assertCanStart() check to abort a
 // transaction without writing anything - caught at the fetch() call site and
@@ -331,7 +331,8 @@ export class RoomSession implements DurableObject {
       // kept in an in-memory Map - this DO can be evicted and woken back up
       // by the runtime to handle a later message/close on this same
       // connection, in a fresh instance that never ran this fetch().
-      server.serializeAttachment({ userId, identifier } satisfies WebSocketSession);
+      const publicKey = url.searchParams.get("publicKey") ?? undefined;
+      server.serializeAttachment({ userId, identifier, publicKey } satisfies WebSocketSession);
 
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -348,8 +349,15 @@ export class RoomSession implements DurableObject {
       const data = JSON.parse(message);
       if (data.type === "I_AM_READY") {
         const { result: becameReady } = await this.updateRoomData((room) => {
-          if (!room.participants[session.userId]) return false;
-          room.participants[session.userId].ready = true;
+          const participant = room.participants[session.userId];
+          if (!participant) return false;
+          participant.ready = true;
+          // The key snapshotted at /join can be stale (the account's key
+          // changed since, e.g. a new match-agent identity), and the relay
+          // refuses a machine whose key doesn't match. Ready-up happens right
+          // after selection, on the machine that will play, so take the
+          // account's key as of this socket.
+          if (session.publicKey) participant.publicKey = session.publicKey;
           return true;
         });
 

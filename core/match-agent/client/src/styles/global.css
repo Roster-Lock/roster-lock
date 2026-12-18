@@ -434,6 +434,17 @@ button:disabled {
   background: var(--accent);
 }
 
+/* No byte-level progress to show (e.g. a plugin install is one POST) - a sliding fill. */
+.progress-bar--indeterminate .progress-fill {
+  width: 35%;
+  animation: progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes progress-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
 .tabs {
   display: flex;
   gap: 0.5rem;

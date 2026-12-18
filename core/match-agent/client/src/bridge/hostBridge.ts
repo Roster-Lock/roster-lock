@@ -59,7 +59,7 @@ export function useHostBridge(args: {
 
   useEffect(() => {
     if (iframeLoaded === -1) return;
-    activeConnection.current = iframeLoaded
+    activeConnection.current = iframeLoaded;
     setConnected(false);
     setConnectionError(false);
 
@@ -168,7 +168,7 @@ export function useHostBridge(args: {
       .then(() => setConnected(true))
       .catch(()=>{
         if(activeConnection.current !== iframeLoaded) return;
-        setConnectionError(true)
+        setConnectionError(true);
       });
 
     return () => {
@@ -178,12 +178,18 @@ export function useHostBridge(args: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iframeLoaded]);
 
-  const resolveInstallLightbox = () => {
+  // The install request settles when the install itself finishes, independently of the
+  // lightbox closing - a promise only settles once, so closeInstallLightbox's "cancelled"
+  // rejection is a no-op after either of these already ran.
+  const resolveInstall = () => {
     if (pendingLightbox?.type === "install") pendingLightbox.resolve();
-    setPendingLightbox(null);
   };
 
-  const cancelInstallLightbox = () => {
+  const rejectInstall = (e: Error) => {
+    if (pendingLightbox?.type === "install") pendingLightbox.reject(e);
+  };
+
+  const closeInstallLightbox = () => {
     if (pendingLightbox?.type === "install") pendingLightbox.reject(new Error("cancelled"));
     setPendingLightbox(null);
   };
@@ -210,6 +216,6 @@ export function useHostBridge(args: {
 
   return {
     connected, connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult,
-    resolveInstallLightbox, cancelInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
+    resolveInstall, rejectInstall, closeInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
   };
 }

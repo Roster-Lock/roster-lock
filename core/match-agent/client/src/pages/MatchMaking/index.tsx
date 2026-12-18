@@ -54,7 +54,7 @@ export function MatchMakingPage() {
 
   const {
     connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult,
-    resolveInstallLightbox, cancelInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
+    resolveInstall, rejectInstall, closeInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
   } = useHostBridge({
       iframeRef,
       iframeLoaded,
@@ -200,9 +200,14 @@ export function MatchMakingPage() {
       {openLightbox && <Lightbox onClose={closeLightbox}>{openLightbox}</Lightbox>}
 
       {pendingLightbox?.type === "install" && (
-        <Lightbox onClose={cancelInstallLightbox}>
+        // No backdrop-click close: a stray click mid-install would report "cancelled" to the
+        // guest while match-agent keeps installing. The lightbox's own buttons close it.
+        <Lightbox>
           <InstallGameLauncherLightbox
-            pluginName={pendingLightbox.pluginName} onDone={resolveInstallLightbox} onCancel={cancelInstallLightbox}
+            pluginName={pendingLightbox.pluginName}
+            onInstalled={resolveInstall}
+            onFailed={rejectInstall}
+            onClose={closeInstallLightbox}
           />
         </Lightbox>
       )}

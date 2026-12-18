@@ -218,31 +218,52 @@ export function getPluginModulesOfType<T extends PluginType>(
 // Shared by the `plugin sync` CLI command and match-agent's `mount-usb`, so
 // there's one place that decides what "in sync with the official manifest"
 // means to actually install/update/re-prioritize.
-export async function syncPluginsToOfficialManifest(pluginDir: string, manifestUrl: string): Promise<{
+export async function syncPluginsToOfficialManifest(
+  pluginDir: string,
+  manifestUrl: string,
+  { debug = false }: { debug?: boolean } = {},
+): Promise<{
   installed: Array<{ package: string, version: string }>,
   priorityChanges: Array<{ package: string, priority: number }>,
 }> {
+  const log = debug ? (msg: string) => console.log(`[plugin-sync] ${msg}`) : () => {};
+  const started = Date.now();
+
+  log(`Fetching official manifest from ${manifestUrl}`);
   const official = await fetchOfficialManifest(manifestUrl);
+  log(`Official manifest lists ${Object.keys(official.plugins).length} plugin(s)`);
+
   const installed = getInstalledPlugins(pluginDir);
+  log(`${installed.length} plugin(s) installed in ${pluginDir}`);
+
   const diff = diffAgainstOfficial(installed, official);
+  log(`Diff: ${diff.missing.length} missing`);
+  log(`Diff: ${diff.outdated.length} outdated`);
+  log(`Diff: ${diff.priorityMismatch.length} priority mismatch(es)`);
 
   const toInstall = [
     ...diff.missing,
     ...diff.outdated.map((o) => ({ package: o.package, version: o.officialVersion })),
   ];
-  for(const p of toInstall){
-    await installPlugin(pluginDir, `${p.package}@${p.version}`);
+  for(const [i, p] of toInstall.entries()){
+    const spec = `${p.package}@${p.version}`;
+    log(`[${i + 1}/${toInstall.length}] Installing ${spec}...`);
+    const installStarted = Date.now();
+    await installPlugin(pluginDir, spec);
+    log(`[${i + 1}/${toInstall.length}] Installed ${spec} (${Date.now() - installStarted}ms)`);
   }
   if(toInstall.length) clearPluginModuleCache(pluginDir);
 
   const priorityChanges: Array<{ package: string, priority: number }> = [];
   for(const [packageName, p] of Object.entries(official.plugins)){
     if(typeof p.priority === "number"){
+      log(`Setting priority of ${packageName} to ${p.priority}`);
       await setPluginPriority(pluginDir, packageName, p.priority);
       priorityChanges.push({ package: packageName, priority: p.priority });
     }
   }
 
+  log(`Done in ${Date.now() - started}ms`);
   return { installed: toInstall, priorityChanges };
 }
 

@@ -144,9 +144,12 @@ export function createPluginCommands(options: CreatePluginCommandsOptions = {}):
     )
     .option('-d, --plugin-dir <dir>', 'folder where the plugins are')
     .option('--manifest-url <url>', 'URL of the official plugin manifest to sync against', manifestUrlFromRepo(DEFAULT_REPO_URL))
+    .option('--debug', 'log each sync step as it happens', false)
     .action(async (options) => {
       const pluginDir = await resolvePluginDir(options.pluginDir);
-      const { installed, priorityChanges } = await syncPluginsToOfficialManifest(pluginDir, options.manifestUrl);
+      const { installed, priorityChanges } = await syncPluginsToOfficialManifest(
+        pluginDir, options.manifestUrl, { debug: options.debug }
+      );
       if(installed.length === 0 && priorityChanges.length === 0){
         console.log("Already in sync with the official list.");
         return;

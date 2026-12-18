@@ -11,6 +11,14 @@ import { TITLED_ROOM_URL } from "../../config";
 
 type InstalledGameLauncher = { id: string, version: string, gameConfigSchema: unknown };
 
+type InstallStatus = {
+  pluginName: string,
+  // "waiting" covers the host's confirm prompt and the install itself - the
+  // bridge request doesn't distinguish them, it only settles once at the end.
+  phase: "waiting" | "refreshing" | "done" | "failed",
+  message?: string,
+};
+
 // A schema with no declared properties renders nothing useful in rjsf - mirrors
 // match-agent-client's own GameLauncherSettingsForm.hasProperties, which does the
 // same thing for localConfigSchema.
@@ -26,7 +34,7 @@ export function CreateRoomPage() {
   const [installed, setInstalled] = useState<Array<InstalledGameLauncher>>([]);
   const [allowed, setAllowed] = useState<Array<string>>([]);
   const [installPackage, setInstallPackage] = useState("");
-  const [installingPlugin, setInstallingPlugin] = useState<string | null>(null);
+  const [installStatus, setInstallStatus] = useState<InstallStatus | null>(null);
   const [title, setTitle] = useState("");
   const [gameLauncherPlugin, setGameLauncherPlugin] = useState("");
   const [gameConfig, setGameConfig] = useState<unknown>({});
@@ -38,14 +46,18 @@ export function CreateRoomPage() {
   const [validationProblems, setValidationProblems] = useState<Array<string>>([]);
   const [busy, setBusy] = useState(false);
 
-  const refreshInstalled = () => {
-    bridge.getInstalledGameLauncherPlugins()
-      .then((plugins) => {
-        setInstalled(plugins);
-        if (!gameLauncherPlugin && plugins[0]) setGameLauncherPlugin(plugins[0].id);
-      })
-      .catch((e) => setError(e.message));
-  };
+  const refreshInstalled = () => bridge.getInstalledGameLauncherPlugins()
+    .then((plugins) => {
+      setInstalled(plugins);
+      // Functional update: this runs from async callbacks holding an older
+      // render's closure, where gameLauncherPlugin may be stale.
+      setGameLauncherPlugin((current) => current || plugins[0]?.id || "");
+      return plugins;
+    })
+    .catch((e) => {
+      setError(e.message);
+      return null;
+    });
 
   // Before creating a room, confirm this machine actually has a game-launcher
   // plugin installed - the host mediates this (getInstalledGameLauncherPlugins),
@@ -53,7 +65,7 @@ export function CreateRoomPage() {
   // deployment's admin has permitted (GET /game-launchers, public) - diffing
   // the two below is what lets "missing" plugins get an Install button
   // instead of the user having to already know a package name.
-  useEffect(refreshInstalled, []);
+  useEffect(() => { refreshInstalled(); }, []);
   useEffect(() => {
     listAllowedGameLaunchers(TITLED_ROOM_URL)
       .then((runners) => setAllowed(runners.map((r) => r.pluginName)))
@@ -63,16 +75,44 @@ export function CreateRoomPage() {
   const installedIds = new Set(installed.map((r) => r.id));
   const missing = allowed.filter((pluginName) => !installedIds.has(pluginName));
 
+  const installingPlugin = installStatus && (installStatus.phase === "waiting" || installStatus.phase === "refreshing")
+    ? installStatus.pluginName : null;
+
+  // Auto-dismiss the success bar; failures stay until dismissed.
+  useEffect(() => {
+    if (installStatus?.phase !== "done") return;
+    const timer = setTimeout(() => setInstallStatus(null), 4000);
+    return () => clearTimeout(timer);
+  }, [installStatus]);
+
   const installPlugin = async (pluginName: string) => {
-    setInstallingPlugin(pluginName);
+    setInstallStatus({ pluginName, phase: "waiting" });
     setError(null);
     try {
       await bridge.installGameLauncherPlugin(pluginName);
-      refreshInstalled();
+      setInstallStatus({ pluginName, phase: "refreshing" });
+      const plugins = await refreshInstalled();
+      const plugin = plugins?.find((p) => p.id === pluginName);
+      if (plugin) {
+        setGameLauncherPlugin(pluginName);
+        setGameConfig({});
+        setInstallStatus({ pluginName, phase: "done", message: `Installed ${pluginName} v${plugin.version}` });
+      } else {
+        setInstallStatus({
+          pluginName, phase: "failed",
+          message: `Install reported success, but ${pluginName} isn't in this machine's plugin list.`,
+        });
+      }
     } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setInstallingPlugin(null);
+      const message = (e as Error).message;
+      if (message === "cancelled") {
+        setInstallStatus(null);
+      } else {
+        setInstallStatus({ pluginName, phase: "failed", message: `Failed to install ${pluginName}: ${message}` });
+      }
+      // A cancel can land while match-agent is still installing - re-read the
+      // list either way rather than trust the rejection.
+      refreshInstalled();
     }
   };
 
@@ -162,7 +202,7 @@ export function CreateRoomPage() {
                 {pluginName}{" "}
                 <button
                   type="button"
-                  disabled={installingPlugin === pluginName}
+                  disabled={!!installingPlugin}
                   onClick={() => installPlugin(pluginName)}
                 >
                   {installingPlugin === pluginName ? "Installing..." : "Install"}
@@ -224,6 +264,22 @@ export function CreateRoomPage() {
         <ul className="error">
           {validationProblems.map((problem) => <li key={problem}>{problem}</li>)}
         </ul>
+      )}
+
+      {installStatus && (
+        <div className="install-status-bar" data-phase={installStatus.phase} role="status" aria-live="polite">
+          <div className="install-status-row">
+            <span>
+              {installStatus.phase === "waiting" && `Installing ${installStatus.pluginName} - confirm in the Roster Lock window...`}
+              {installStatus.phase === "refreshing" && `Installed ${installStatus.pluginName}, loading plugin list...`}
+              {(installStatus.phase === "done" || installStatus.phase === "failed") && installStatus.message}
+            </span>
+            {(installStatus.phase === "done" || installStatus.phase === "failed") && (
+              <button type="button" onClick={() => setInstallStatus(null)}>Dismiss</button>
+            )}
+          </div>
+          {installingPlugin && <div className="install-progress"><div className="install-progress-fill" /></div>}
+        </div>
       )}
     </div>
   );

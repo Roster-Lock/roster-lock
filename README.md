@@ -78,7 +78,7 @@ Most of the heavy lifting is implemented in the [match agent](/core/match-agent)
   - This is custom
   - Users join a match maker to start
   - When ready, the match maker creates a match in the relay server
-    - [See Here](/examples/full-local/services/matchmaking/src/queue.ts#L213)
+    - [See Here](/examples/services/matchmaker/custom-quick/src/queue.ts#L250)
   - the match maker then tells each user the url and roomId to connect to
 - Game Coordinator - Used to connect users for the game
   - This is custom

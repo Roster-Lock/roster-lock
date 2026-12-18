@@ -1,0 +1,17 @@
+[package]
+name = "roster-lock-core"
+description = "Roster Lock room client logic with no I/O of its own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+ryu = "1"
+sha2 = "0.10"
+ed25519-dalek = "2"
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+hex = "0.4"
+globset = "0.4"

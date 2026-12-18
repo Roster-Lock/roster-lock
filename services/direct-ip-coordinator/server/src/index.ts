@@ -50,6 +50,9 @@ const roomCompleteCaster = z.object({
   rosterConfigHash: z.string(),
   machines: z.array(machineCaster),
   webhookKeyNonce: z.string(),
+  // The relay's pinned plugin manifest (null when it pins none). Relays
+  // send it in every webhook; the schema is strict, so it has to be listed.
+  pluginManifestCommit: z.string().nullable(),
   timestamp: z.number(),
 }).strict();
 

@@ -32,6 +32,8 @@ function roomBody(overrides: Record<string, unknown> = {}){
       { machineId: "b", publicKey: "pk-b", displayName: "B", playerCount: 1 },
     ],
     webhookKeyNonce: "nonce-0123456789abcdef",
+    // As relays send it (see core/types RoomConfig).
+    pluginManifestCommit: null,
     timestamp: Date.now(),
     ...overrides,
   };

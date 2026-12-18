@@ -1,0 +1,16 @@
+{
+  "name": "Chrome",
+  "hp": 140,
+  "speed": 3.5,
+  "attacks": {
+    "wind-up": {
+      "damage": 30
+    },
+    "normal": {
+      "damage": 12
+    },
+    "step-in": {
+      "damage": 14
+    }
+  }
+}

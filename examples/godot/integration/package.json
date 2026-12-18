@@ -1,0 +1,28 @@
+{
+  "name": "@roster-lock/godot-example-integration",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Godot example's lock builder, local services launcher and headless two-player match test",
+  "type": "module",
+  "scripts": {
+    "build-lock": "tsx src/build-lock.ts",
+    "services": "tsx src/start-services.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@roster-lock/shared": "workspace:*",
+    "@roster-lock/types": "workspace:*",
+    "@roster-lock/utils": "workspace:*"
+  },
+  "devDependencies": {
+    "@roster-lock/download-provider": "workspace:*",
+    "@roster-lock/game-coordinator-webrtc": "workspace:*",
+    "@roster-lock/matchmaker-hardcode-quick": "workspace:*",
+    "@roster-lock/relay-server-hosted": "workspace:*",
+    "@types/node": "^22.14.1",
+    "tsx": "^4.22.4",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5"
+  }
+}

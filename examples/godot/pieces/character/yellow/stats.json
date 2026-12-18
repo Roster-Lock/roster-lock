@@ -1,0 +1,16 @@
+{
+  "name": "Spark",
+  "hp": 85,
+  "speed": 6.0,
+  "attacks": {
+    "wind-up": {
+      "damage": 28
+    },
+    "normal": {
+      "damage": 12
+    },
+    "step-in": {
+      "damage": 14
+    }
+  }
+}

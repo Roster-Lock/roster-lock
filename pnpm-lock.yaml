@@ -382,10 +382,19 @@ importers:
       '@roster-lock/untrusted-lua':
         specifier: workspace:*
         version: link:../../plugins/untrusted/script/lua
+      '@roster-lock/untrusted-ts':
+        specifier: workspace:*
+        version: link:../../plugins/untrusted/script/ts
       '@roster-lock/utils':
         specifier: workspace:*
         version: link:../utils
     devDependencies:
+      '@roster-lock/relay-conformance':
+        specifier: workspace:*
+        version: link:../relay-server/test-api-conformance
+      '@roster-lock/relay-server-hosted':
+        specifier: workspace:*
+        version: link:../relay-server/single-host
       '@types/node':
         specifier: ^22.14.1
         version: 22.20.0
@@ -402,7 +411,7 @@ importers:
   core/match-agent:
     dependencies:
       '@roster-lock/plugin-runtime':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../plugin-runtime
       '@roster-lock/shared':
         specifier: workspace:*
@@ -1053,83 +1062,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  examples/full-local/services/game-server:
-    dependencies:
-      '@roster-lock/room-utils':
-        specifier: workspace:*
-        version: link:../../../../core/room-utils
-      '@roster-lock/types':
-        specifier: workspace:*
-        version: link:../../../../core/types
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../core/utils
-      cors:
-        specifier: ^2.8.5
-        version: 2.8.6
-      express:
-        specifier: ^4.18.2
-        version: 4.22.2
-      node-fetch:
-        specifier: ^3.3.2
-        version: 3.3.2
-      ws:
-        specifier: ^8.16.0
-        version: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
-      zod:
-        specifier: ^4.3.5
-        version: 4.4.3
-    devDependencies:
-      '@types/cors':
-        specifier: ^2.8.17
-        version: 2.8.19
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.25
-      '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
-      '@types/ws':
-        specifier: ^8.5.10
-        version: 8.18.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  examples/full-local/services/matchmaking:
-    dependencies:
-      '@roster-lock/room-utils':
-        specifier: workspace:*
-        version: link:../../../../core/room-utils
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../core/utils
-      cors:
-        specifier: ^2.8.5
-        version: 2.8.6
-      express:
-        specifier: ^4.18.2
-        version: 4.22.2
-      node-fetch:
-        specifier: ^3.3.2
-        version: 3.3.2
-      zod:
-        specifier: ^4.3.5
-        version: 4.4.3
-    devDependencies:
-      '@types/cors':
-        specifier: ^2.8.17
-        version: 2.8.19
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.25
-      '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
   examples/full-local/tests/pwa:
     dependencies:
       playwright-core:
@@ -1138,9 +1070,9 @@ importers:
 
   examples/full-local/tests/webrtc:
     dependencies:
-      '@roster-lock/game-server-example':
+      '@roster-lock/game-coordinator-webrtc':
         specifier: workspace:*
-        version: link:../../services/game-server
+        version: link:../../../services/game-coordinator/webrtc
       '@roster-lock/headless-game-example':
         specifier: workspace:*
         version: link:../../game/game-headless
@@ -1156,6 +1088,43 @@ importers:
       ws:
         specifier: ^8.16.0
         version: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  examples/godot/integration:
+    dependencies:
+      '@roster-lock/shared':
+        specifier: workspace:*
+        version: link:../../../core/shared
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../../../core/types
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../core/utils
+    devDependencies:
+      '@roster-lock/download-provider':
+        specifier: workspace:*
+        version: link:../../services/download-provider/folder-tar
+      '@roster-lock/game-coordinator-webrtc':
+        specifier: workspace:*
+        version: link:../../services/game-coordinator/webrtc
+      '@roster-lock/matchmaker-hardcode-quick':
+        specifier: workspace:*
+        version: link:../../services/matchmaker/hardcode-quick
+      '@roster-lock/relay-server-hosted':
+        specifier: workspace:*
+        version: link:../../../core/relay-server/single-host
+      '@types/node':
+        specifier: ^22.14.1
+        version: 22.20.0
+      tsx:
+        specifier: ^4.22.4
+        version: 4.22.4
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@22.20.0)(jsdom@27.4.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
 
   examples/mugen/integration:
     dependencies:
@@ -1370,6 +1339,117 @@ importers:
       '@types/tar':
         specifier: ^6.1.13
         version: 6.1.13
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  examples/services/game-coordinator/webrtc:
+    dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../core/room-utils
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../../../../core/types
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../../core/utils
+      cors:
+        specifier: ^2.8.5
+        version: 2.8.6
+      express:
+        specifier: ^4.18.2
+        version: 4.22.2
+      node-fetch:
+        specifier: ^3.3.2
+        version: 3.3.2
+      ws:
+        specifier: ^8.16.0
+        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+      zod:
+        specifier: ^4.3.5
+        version: 4.4.3
+    devDependencies:
+      '@types/cors':
+        specifier: ^2.8.17
+        version: 2.8.19
+      '@types/express':
+        specifier: ^4.17.21
+        version: 4.17.25
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.43
+      '@types/ws':
+        specifier: ^8.5.10
+        version: 8.18.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  examples/services/matchmaker/custom-quick:
+    dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../core/room-utils
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../../core/utils
+      cors:
+        specifier: ^2.8.5
+        version: 2.8.6
+      express:
+        specifier: ^4.18.2
+        version: 4.22.2
+      node-fetch:
+        specifier: ^3.3.2
+        version: 3.3.2
+      zod:
+        specifier: ^4.3.5
+        version: 4.4.3
+    devDependencies:
+      '@types/cors':
+        specifier: ^2.8.17
+        version: 2.8.19
+      '@types/express':
+        specifier: ^4.17.21
+        version: 4.17.25
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.43
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  examples/services/matchmaker/hardcode-quick:
+    dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../core/room-utils
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../../core/utils
+      cors:
+        specifier: ^2.8.5
+        version: 2.8.6
+      express:
+        specifier: ^4.18.2
+        version: 4.22.2
+      node-fetch:
+        specifier: ^3.3.2
+        version: 3.3.2
+      zod:
+        specifier: ^4.3.5
+        version: 4.4.3
+    devDependencies:
+      '@types/cors':
+        specifier: ^2.8.17
+        version: 2.8.19
+      '@types/express':
+        specifier: ^4.17.21
+        version: 4.17.25
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.43
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -1852,7 +1932,7 @@ importers:
   plugins/untrusted/script/lua:
     dependencies:
       wasmoon:
-        specifier: ^1.16.0
+        specifier: 1.16.0
         version: 1.16.0
     devDependencies:
       '@roster-lock/types':
@@ -6053,6 +6133,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   globals@14.0.0:
     resolution: {integrity: sha512-oahGvuMGQlPw/ivIYBjVSrWAfWLBeku5tpPE2fOPLi+WHffIWbuh2tCjhyQhTBPMf5E9jDEH4FOmTYgYwbKwtQ==}

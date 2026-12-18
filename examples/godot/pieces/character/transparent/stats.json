@@ -1,0 +1,16 @@
+{
+  "name": "Glass",
+  "hp": 80,
+  "speed": 6.5,
+  "attacks": {
+    "wind-up": {
+      "damage": 26
+    },
+    "normal": {
+      "damage": 11
+    },
+    "step-in": {
+      "damage": 13
+    }
+  }
+}

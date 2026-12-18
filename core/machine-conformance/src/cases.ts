@@ -10,7 +10,9 @@ import type { JsonValue, PieceFileInput, PrngCall, UserInputs } from "./adapter-
 
 // ---------------------------------------------------------------- JSON values
 
-export const JSON_VALUES: Array<{ name: string, value: JsonValue }> = [
+// `rejectable`: not valid Unicode, so implementations whose strings can't
+// hold it (Rust, Go, ...) may reject it instead of matching JS's output.
+export const JSON_VALUES: Array<{ name: string, value: JsonValue, rejectable?: boolean }> = [
   { name: "null", value: null },
   { name: "booleans", value: [true, false] },
   { name: "integers", value: [0, 1, -1, 42, 9007199254740991, -9007199254740991] },
@@ -20,7 +22,7 @@ export const JSON_VALUES: Array<{ name: string, value: JsonValue }> = [
   { name: "control characters", value: "\u0000\u0001\u001f\u007f" },
   { name: "line separators", value: "  " },
   { name: "non-ASCII text", value: "héllo wörld 日本語 😀" },
-  { name: "lone surrogate", value: "\ud800" },
+  { name: "lone surrogate", value: "\ud800", rejectable: true },
   { name: "key order: ASCII", value: { b: 1, a: 2, B: 3, A: 4, "1": 5, "10": 6, "2": 7, "": 8, _: 9, "~": 10 } },
   { name: "key order: non-ASCII", value: { "é": 1, "e": 2, "日": 3, "z": 4 } },
   // UTF-16 code unit order puts U+1F600 (surrogates D83D DE00) before U+E000,
@@ -442,7 +444,17 @@ export const SCRIPT_CASES: Array<{ name: string, source: string, purpose?: Scrip
   { name: "returns the input unchanged", source: "function main() return selection end" },
   { name: "reads the input", source: "function main() return { selection[1].id, selection[1].required.weapon.mandatory[1].id, #selection } end" },
   { name: "sees its purpose globals", source: "function main() return { scriptPurpose, pieceType } end" },
-  { name: "uses math.random", source: "function main() return { math.random(), math.random(10), math.random(3, 7) } end" },
+  // Fractional numbers can't leave a script, so the float is scaled to an integer.
+  { name: "uses math.random", source: "function main() return { math.floor(math.random() * 1e9), math.type(math.random()), math.random(10), math.random(3, 7) } end" },
+  { name: "pairs visits keys in a defined order", source: "function main() local t = { z = 1, a = 2, ['b2:0'] = 3, ['a1:0'] = 4, [10] = 5, [2] = 6, [true] = 7, [false] = 8, B = 9 } local order = {} for k in pairs(t) do order[#order + 1] = tostring(k) end return order end" },
+  { name: "next walks the same order", source: "function main() local t = { c = 1, a = 2, b = 3 } local order, k = {}, next(t) while k ~= nil do order[#order + 1] = k k = next(t, k) end return order end" },
+  { name: "pairs over the input selection", source: "function main() local seen = {} for k, v in pairs(selection[1].required) do seen[#seen + 1] = k end return seen end" },
+  { name: "tostring hides addresses", source: "function main() return { tostring({}), tostring(print), tostring(1), tostring(2.5) } end" },
+  { name: "has no package, collectgarbage or debug", source: "function main() return { package == nil, collectgarbage == nil, debug == nil } end" },
+  { name: "loads text chunks only", source: "function main() local f, err = load(string.dump(function() return 1 end)) return { f == nil, load('return 40 + 2')() } end" },
+  { name: "can't catch the gas error and keep running", source: "function main() while true do pcall(function() while true do end end) end end" },
+  { name: "fails on a fractional result", source: "function main() return 1.5 end" },
+  { name: "returns integers for whole floats and keeps empty input arrays", source: "function main() return { 2.0, selection[2].required.weapon.mandatory, {} } end" },
   { name: "uses shuffleIndexes", source: "function main() return shuffleIndexes(5) end" },
   { name: "reads available pieces", source: "function main() return getAvailablePieces('character') end" },
   { name: "reads piece meta", source: "function main() return { getPieceMeta('character', 'hero'), getPieceMeta('character', 'mage') } end" },
@@ -474,6 +486,69 @@ export const SCRIPT_RANDOM_SEEDS = [SEED_A, SEED_B];
 export function scriptConfig(source: string): RosterLockV1Config {
   const config = makeLock();
   config.selection.scriptDictionary["conformance.lua"] = { content: source };
+  return config;
+}
+
+// ---------------------------------------------------------------- TS/JS script globals
+
+// Script runners only have to agree on what the shared library gives them
+// (rust-sdk 5.2): the inputs, the seeded RNG, piece meta and what an import
+// resolves to. Engine-specific behaviour (gas use, error text, number
+// formatting) isn't compared, so floats are scaled to integers. Each case runs
+// as "conformance.<ext>" for every TS/JS extension the adapter has.
+const TS_SCRIPTS: Record<string, string> = {
+  "ts/lib/limits.ts": `export const maxPower: number = 5;`,
+  "ts/lib/nested.js": `import { maxPower } from "./limits"; import values from "../../data/values.json"; export default [maxPower, values.base];`,
+  "ts/lib/index.ts": `export const fromIndex = "index";`,
+};
+
+const PURPOSES: Record<string, ScriptPurposeInput> = {
+  "piece-user-validation": VALIDATION_PURPOSE,
+  "piece-merge": { type: "piece-merge", pieceType: "stage", users: [`${PK_A}:0`, `${PK_B}:0`], input: { [`${PK_A}:0`]: [stage("beach")], [`${PK_B}:0`]: [stage("forest")] } },
+  "global-validation": { type: "global-validation", pieceTypes: ["character", "stage"], users: [`${PK_A}:0`], input: { [`${PK_A}:0`]: { character: [HERO], stage: [stage("beach")] } } },
+};
+
+export const TS_GLOBALS_CASES: Array<{ name: string, source: string, purpose?: ScriptPurposeInput, method?: string }> = [
+  ...Object.entries(PURPOSES).map(([name, purpose]) => ({
+    name: `sees its ${name} globals`,
+    purpose,
+    source: `function main() {
+      const g: any = globalThis;
+      return [scriptPurpose, g.pieceType ?? null, g.pieceTypes ?? null, g.users ?? null, selection];
+    }`,
+  })),
+  {
+    name: "draws from the seeded RNG",
+    source: `function main() {
+      const scaled = (n: number) => Math.floor(n * 1e9);
+      return [scaled(Math.random()), scaled(randomFloat()), randomInt(0, 10), randomInt(-5, 5), randomInt(3, 3), shuffleIndexes(6), shuffleIndexes(0)];
+    }`,
+  },
+  { name: "randomInt with min > max fails", source: `function main() { return randomInt(3, 1); }` },
+  { name: "reads piece meta", source: `function main() { return [getPieceMeta("character", "hero"), getPieceMeta("character", "mage")]; }` },
+  { name: "reads available pieces", source: `function main() { return getAvailablePieces("character"); }` },
+  { name: "can't read unrelated piece types", source: `function main() { return [getAvailablePieces("stage"), getPieceMeta("stage", "beach")]; }` },
+  {
+    name: "imports scripts and configs, relative to each file",
+    source: `async function main() { const nested = await import("./ts/lib/nested.js"); return nested.default; }`,
+  },
+  {
+    name: "imports a directory's index file and a module without its extension",
+    source: `async function main() { const a = await import("./ts/lib"); const b = await import("/ts/lib/limits"); return [a.fromIndex, b.maxPower]; }`,
+  },
+  { name: "fails on a missing import", source: `async function main() { return (await import("./ts/lib/missing.ts")).default; }` },
+  { name: "fails on an import above the script root", source: `async function main() { return (await import("../outside.ts")).default; }` },
+  { name: "has no Date", source: `function main() { return typeof Date; }` },
+  { name: "uses a different entry method", source: `function check() { return "from check"; }`, method: "check" },
+  { name: "fails when main is missing", source: `function other() { return true; }` },
+];
+
+export function tsScriptConfig(source: string, extension: string): RosterLockV1Config {
+  const config = makeLock();
+  for(const [path, content] of Object.entries(TS_SCRIPTS)){
+    config.selection.scriptDictionary[path] = { content };
+  }
+  config.selection.scriptDictionary[`conformance${extension}`] = { content: source };
   return config;
 }
 

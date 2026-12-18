@@ -1,0 +1,16 @@
+{
+  "name": "Tide",
+  "hp": 110,
+  "speed": 5.0,
+  "attacks": {
+    "wind-up": {
+      "damage": 27
+    },
+    "normal": {
+      "damage": 11
+    },
+    "step-in": {
+      "damage": 13
+    }
+  }
+}

@@ -5,9 +5,10 @@ import { SIGNATURE_ASYMMETRIC, ENCRYPT_SYMMETRIC, canonicalJSONStringify, hexToU
 import { AdapterClient, AdapterCommand, OpResult } from "./adapter-client.js";
 import { AdapterOpName, AdapterOps, ADAPTER_PROTOCOL_VERSION } from "./adapter-protocol.js";
 import { TS_IMPLEMENTATION, errorMessage } from "./ts-implementation.js";
+import { registerRoomChecks } from "./room-checks.js";
 import {
   JSON_VALUES, PIECE_FILE_SETS, SELECTION_CASES, PRNG_CASES, SCRIPT_CASES, SCRIPT_RANDOM_SEEDS,
-  VALIDATION_PURPOSE, scriptConfig,
+  VALIDATION_PURPOSE, scriptConfig, TS_GLOBALS_CASES, tsScriptConfig,
 } from "./cases.js";
 
 // Injected, like the relay suite's ConformanceTestApi, so this package never
@@ -54,7 +55,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
     async function reference<Op extends AdapterOpName>(op: Op, input: AdapterOps[Op]["input"]): Promise<OpResult<AdapterOps[Op]["output"]>> {
       try {
-        const handler = TS_IMPLEMENTATION[op] as (input: AdapterOps[Op]["input"]) => Promise<AdapterOps[Op]["output"]>;
+        const handler = (TS_IMPLEMENTATION as Partial<Record<AdapterOpName, unknown>>)[op] as (input: AdapterOps[Op]["input"]) => Promise<AdapterOps[Op]["output"]>;
         return { ok: true, output: await handler(input) };
       }catch(e){
         return { ok: false, error: errorMessage(e) };
@@ -63,12 +64,15 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
     // The adapter's answer must equal the reference's (compared as canonical
     // JSON, so key order doesn't matter but array order does).
-    async function expectSameAsReference<Op extends AdapterOpName>(op: Op, input: AdapterOps[Op]["input"]){
+    // `rejectable`: the input isn't valid Unicode, so the adapter may reject
+    // it instead of matching (see JSON_VALUES).
+    async function expectSameAsReference<Op extends AdapterOpName>(op: Op, input: AdapterOps[Op]["input"], rejectable = false){
       const [expected, actual] = await Promise.all([reference(op, input), client.call(op, input)]);
       if(!expected.ok){
         expect(actual, `reference failed with "${expected.error}", so the adapter must fail too`).toMatchObject({ ok: false });
         return;
       }
+      if(!actual.ok && rejectable) return;
       if(!actual.ok){
         throw new Error(`adapter failed with "${actual.error}", reference returned ${canonicalJSONStringify(expected.output)}`);
       }
@@ -81,9 +85,9 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
     });
 
     describe("canonical JSON (protocol 2.2)", () => {
-      for(const { name, value } of JSON_VALUES){
-        check(`canonical: ${name}`, "canonicalJson", () => expectSameAsReference("canonicalJson", { value }));
-        check(`sha256: ${name}`, "sha256Json", () => expectSameAsReference("sha256Json", { value }));
+      for(const { name, value, rejectable } of JSON_VALUES){
+        check(`canonical: ${name}`, "canonicalJson", () => expectSameAsReference("canonicalJson", { value }, rejectable));
+        check(`sha256: ${name}`, "sha256Json", () => expectSameAsReference("sha256Json", { value }, rejectable));
       }
     });
 
@@ -103,7 +107,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
       check("verifies reference signatures and rejects tampered ones", "verifySignature", async () => {
         const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair();
-        for(const { value } of JSON_VALUES){
+        for(const { value } of JSON_VALUES.filter((c) => !c.rejectable)){
           const signature = await SIGNATURE_ASYMMETRIC.createSignature(keys.privateSigningKey, value);
           await expectSameAsReference("verifySignature", { publicKey: keys.publicVerificationKey, signature, message: value });
           const tampered = (signature[0] === "0" ? "1" : "0") + signature.slice(1);
@@ -114,7 +118,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
 
     describe("AES-256-GCM (protocol 2.3)", () => {
       check("decrypts what the reference encrypts", "aesGcmDecrypt", async () => {
-        for(const { value } of JSON_VALUES){
+        for(const { value } of JSON_VALUES.filter((c) => !c.rejectable)){
           const key = ENCRYPT_SYMMETRIC.generateKey();
           const ciphertext = await ENCRYPT_SYMMETRIC.encryptValue(key, value);
           await expectSameAsReference("aesGcmDecrypt", { key, ciphertext });
@@ -137,7 +141,7 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       // Instead: the format must be hex(iv):hex(ciphertext||tag):hex(sha256(key)),
       // and the plaintext under it must be exactly the canonical JSON bytes.
       check("encrypts canonical JSON in the iv:ciphertext:keyCommitment format", "aesGcmEncrypt", async () => {
-        for(const { name, value } of JSON_VALUES){
+        for(const { name, value } of JSON_VALUES.filter((c) => !c.rejectable)){
           const key = ENCRYPT_SYMMETRIC.generateKey();
           const result = await client.call("aesGcmEncrypt", { key, value });
           if(!result.ok) throw new Error(`${name}: adapter failed: ${result.error}`);
@@ -191,6 +195,32 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       }
     });
 
+    // Only what the shared library supplies is compared (rust-sdk 5.2), for
+    // each TS/JS extension the adapter runs.
+    describe("TS/JS script globals (protocol 8, rust-sdk 5.2)", () => {
+      for(const extension of [".ts", ".js"]){
+        for(const { name, source, purpose, method } of TS_GLOBALS_CASES){
+          // Type annotations only parse as .ts.
+          const body = extension === ".ts" ? source : stripTypes(source);
+          it(`${extension}: ${name}`, async (ctx) => {
+            if(!hello.ops.includes("runScript")) ctx.skip("adapter doesn't implement runScript");
+            if(!hello.scriptExtensions.includes(extension)) ctx.skip(`adapter has no ${extension} runner`);
+            await expectSameAsReference("runScript", {
+              config: tsScriptConfig(body, extension),
+              randomSeeds: SCRIPT_RANDOM_SEEDS,
+              purpose: purpose ?? VALIDATION_PURPOSE,
+              entryScript: { src: `conformance${extension}`, method },
+            });
+          }, 30_000);
+        }
+      }
+    });
+
+    registerRoomChecks({ describe, it, expect }, {
+      client: () => client,
+      supports: (op) => hello.ops.includes(op),
+    });
+
     describe("runSelection (protocol 7)", () => {
       for(const { name, config, gameControlled, userInputs } of SELECTION_CASES){
         check(name, "runSelection", () => expectSameAsReference("runSelection", {
@@ -199,4 +229,10 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       }
     });
   });
+}
+
+// The TS globals cases use only ": type" annotations on parameters and
+// constants; drop them for the .js runs.
+function stripTypes(source: string){
+  return source.replace(/(\w|\))\s*:\s*(any|number|string|boolean)\b/g, "$1");
 }

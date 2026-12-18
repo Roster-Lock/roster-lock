@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fast repro for the real signaling path: reuses the REAL client code
 // (prepareWebRTCRoom from game-headless) and the REAL server code
-// (WebRTCRoom + handleWebSocket from game-server) directly, wired together
+// (WebRTCRoom + handleWebSocket from examples/services/game-coordinator/webrtc) directly, wired together
 // over a plain local WebSocket server - no docker, no matchmaking, no piece
 // download, no HTTP webhook. Room creation and client connection happen
 // in-process, so this runs in ~1-2s instead of the 30-90s a full pipeline
@@ -29,9 +29,14 @@ async function main() {
   // Set GAME_SERVER before requiring datachannel-room.js - it reads
   // process.env.GAME_SERVER once, at module load time.
   process.env.GAME_SERVER = `ws://127.0.0.1:${port}/signaling`;
+  // game-headless's globals require these at load; this script never uses them.
+  for (const name of ["PUBLIC_RELAY_SERVER_URL", "MATCH_AGENT_URL", "PUBLIC_MATCHMAKER_URL"]) {
+    process.env[name] ??= "http://127.0.0.1:1";
+  }
+  process.env.MATCH_AGENT_AUTH ??= "unused";
 
-  const { WebRTCRoom } = require("@roster-lock/game-server-example/dist/WRTCRoom");
-  const { handleWebSocket } = require("@roster-lock/game-server-example/dist/ws-router");
+  const { WebRTCRoom } = require("@roster-lock/game-coordinator-webrtc/dist/WRTCRoom");
+  const { handleWebSocket } = require("@roster-lock/game-coordinator-webrtc/dist/ws-router");
   const { prepareWebRTCRoom } = require("@roster-lock/headless-game-example/dist/steps/3-game/datachannel-room");
 
   wss.on("connection", (ws, req) => handleWebSocket(ws, req));
@@ -46,12 +51,16 @@ async function main() {
 
   function createRoom() {
     console.log(`Creating room ${roomId}`);
+    // The relay's room-complete webhook body, as the coordinator receives it.
     WebRTCRoom.createRoom({
       matchmakerId: "test-matchmaker",
-      coordinatorId: "test-coordinator",
       roomId,
       rosterConfigHash: "test-hash",
-      users,
+      machines: users.map((u) => ({
+        machineId: u.userId, publicKey: u.publicKey, displayName: u.displayName, playerCount: 1,
+      })),
+      pluginManifestCommit: null,
+      webhookKeyNonce: "test-nonce",
     });
   }
 

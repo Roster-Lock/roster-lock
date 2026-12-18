@@ -255,7 +255,12 @@ async function downloadAndStartGame(page: Page): Promise<void> {
   // GAME_HAS_STARTED and calls bridge.initiateRelay automatically once the
   // host starts the match, which MatchMakingPage turns into its match-run
   // lightbox (the matchmaker iframe stays loaded underneath).
-  await expect(page.getByRole("heading", { name: "Downloading" })).toBeVisible({ timeout: 30_000 });
+  // The lightbox's "Downloading" step can come and go before this looks -
+  // the pieces download in moments locally, and the game starts right after
+  // - so either it or the "Match in progress" bar shows the match started.
+  await expect(
+    page.getByRole("heading", { name: "Downloading" }).or(page.locator(".match-run-bar"))
+  ).toBeVisible({ timeout: 30_000 });
 
   // No click needed - the match run starts the game itself as soon as the
   // real tar download over the relay finishes, then hides its lightbox

@@ -1,0 +1,6 @@
+; Test project for the Roster Lock GDExtension (native/wrappers/godot).
+config_version=5
+
+[application]
+
+config/name="Roster Lock GDExtension tests"

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/direct-ip-coordinator-server",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Cloudflare Worker that decides how two players' match-agents connect a direct-TCP game: localhost on one computer, a LAN address on one network, whichever player accepts incoming TCP over the internet, otherwise a peer-to-peer WebRTC tunnel it signals. The client half is @roster-lock/direct-ip-coordinator.",
   "repository": {
     "type": "git",

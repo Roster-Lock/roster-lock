@@ -46,7 +46,7 @@ describe('runLuaScript', () => {
   });
 
   it('declares a runtime version', () => {
-    expect(LUA_RUNNER.runtimeVersion).toBe(1);
+    expect(LUA_RUNNER.runtimeVersion).toBe(2);
   });
 
   describe('require', () => {
@@ -142,13 +142,14 @@ describe('runLuaScript', () => {
   });
 
   describe('math.random (Lua 5.4 ranges)', () => {
-    // randomInt excludes its upper bound; returning max - 1 shows the highest
+    // randomInt includes its upper bound; returning max shows the highest
     // value math.random can produce.
-    const top = () => makeGlobals({}, { randomInt: (_min: number, max: number) => max - 1 }).globals;
+    const top = () => makeGlobals({}, { randomInt: (_min: number, max: number) => max }).globals;
     const bottom = () => makeGlobals({}, { randomInt: (min: number) => min }).globals;
 
     it('math.random() is a float from randomFloat', async () => {
-      expect(await run(bottom(), `function main() return math.random() end`)).toBe(0.5);
+      // A fractional result can't leave a script, so check it in Lua.
+      expect(await run(bottom(), `function main() return math.random() == 0.5 and math.type(math.random()) end`)).toBe('float');
     });
 
     it('math.random(m) covers 1..m inclusive', async () => {

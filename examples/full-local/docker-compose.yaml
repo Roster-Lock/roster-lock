@@ -61,7 +61,7 @@ services:
   match-maker:
     build:
       context: ../..
-      dockerfile: examples/full-local/services/matchmaking/Dockerfile
+      dockerfile: examples/services/matchmaker/custom-quick/Dockerfile
     ports:
       - "7344:80"
     environment:
@@ -72,7 +72,7 @@ services:
       - ./services/env-vars/match-maker.env
       # COORDINATOR_API_KEY - the api key this matchmaker shares with
       # game-coordinator; the relay gets per-room keys derived from it (see
-      # matchmaking/src/queue.ts).
+      # examples/services/matchmaker/custom-quick/src/queue.ts).
       - ./services/env-vars/game-coordinator.env
     networks:
       - match-lock-network
@@ -93,7 +93,7 @@ services:
   game-coordinator:
     build:
       context: ../..
-      dockerfile: examples/full-local/services/game-server/Dockerfile
+      dockerfile: examples/services/game-coordinator/webrtc/Dockerfile
     ports:
       - "7345:80"
     environment:

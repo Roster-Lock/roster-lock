@@ -20,9 +20,12 @@
     "@roster-lock/untrusted-config-json": "workspace:*",
     "@roster-lock/untrusted-config-json5": "workspace:*",
     "@roster-lock/untrusted-lua": "workspace:*",
+    "@roster-lock/untrusted-ts": "workspace:*",
     "@roster-lock/utils": "workspace:*"
   },
   "devDependencies": {
+    "@roster-lock/relay-conformance": "workspace:*",
+    "@roster-lock/relay-server-hosted": "workspace:*",
     "@types/node": "^22.14.1",
     "tsx": "^4.22.4",
     "typescript": "^7.0.2",

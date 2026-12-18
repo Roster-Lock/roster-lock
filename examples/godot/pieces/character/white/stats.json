@@ -1,0 +1,16 @@
+{
+  "name": "Frost",
+  "hp": 120,
+  "speed": 4.0,
+  "attacks": {
+    "wind-up": {
+      "damage": 25
+    },
+    "normal": {
+      "damage": 10
+    },
+    "step-in": {
+      "damage": 12
+    }
+  }
+}

@@ -1,0 +1,75 @@
+[package]
+name = "roster-lock"
+description = "Roster Lock room client with bundled I/O (and its conformance adapter)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+roster-lock-core.workspace = true
+roster-lock-plugins.workspace = true
+serde_json.workspace = true
+getrandom = "0.2"
+base64 = "0.22"
+tungstenite = { version = "0.30", optional = true, features = ["rustls-tls-webpki-roots"] }
+ureq = { version = "3", optional = true }
+rusqlite = { version = "0.37", optional = true, features = ["bundled"] }
+
+# Pick plugins at build time: each feature turns on the plugin of the same
+# name in roster-lock-plugins. A game that wants only Lua scripts:
+#   roster-lock = { version = "...", default-features = false, features = ["untrusted-script-lua"] }
+[features]
+default = [
+    "relay-client",
+    "piece-store-sqlite",
+    "untrusted-script-lua",
+    "untrusted-script-ts",
+    "untrusted-config-json",
+    "download-protocol-http",
+    "download-compression-gzip",
+    "download-archive-tar",
+    "download-archive-zip",
+]
+# The bundled WebSocket room client (relay_client::run_room). A game with its
+# own networking turns this off and drives roster_lock_core::room::Room.
+relay-client = ["dep:tungstenite", "dep:ureq"]
+# The pieces folder's index in SQLite (sqlite_index), built in from source. A
+# game with its own index implements roster_lock_core::pieces::PieceIndex.
+piece-store-sqlite = ["dep:rusqlite"]
+untrusted-script-lua = ["roster-lock-plugins/untrusted-script-lua"]
+# TypeScript/JavaScript scripts (QuickJS + oxc). On by default so every lock
+# runs; a game whose locks only use Lua can leave it out to save several MB.
+untrusted-script-ts = ["roster-lock-plugins/untrusted-script-ts"]
+untrusted-config-json = ["roster-lock-plugins/untrusted-config-json"]
+download-protocol-http = ["roster-lock-plugins/download-protocol-http"]
+download-compression-gzip = ["roster-lock-plugins/download-compression-gzip"]
+download-archive-tar = ["roster-lock-plugins/download-archive-tar"]
+download-archive-zip = ["roster-lock-plugins/download-archive-zip"]
+
+[[bin]]
+name = "roster-lock-conformance-adapter"
+path = "src/bin/roster-lock-conformance-adapter.rs"
+required-features = ["untrusted-script-lua", "untrusted-config-json"]
+
+# Joins one room from the command line - used by the live-relay test in
+# core/machine-conformance.
+[[bin]]
+name = "roster-lock-room"
+path = "src/bin/roster-lock-room.rs"
+required-features = [
+    "relay-client",
+    "piece-store-sqlite",
+    "untrusted-script-lua",
+    "untrusted-config-json",
+    "download-protocol-http",
+    "download-compression-gzip",
+    "download-archive-tar",
+]
+
+[dev-dependencies]
+tar = "0.4"
+flate2 = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tempfile = "3"

@@ -1,0 +1,16 @@
+{
+  "name": "Shadow",
+  "hp": 100,
+  "speed": 4.5,
+  "attacks": {
+    "wind-up": {
+      "damage": 32
+    },
+    "normal": {
+      "damage": 13
+    },
+    "step-in": {
+      "damage": 15
+    }
+  }
+}

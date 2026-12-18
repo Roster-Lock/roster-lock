@@ -1,0 +1,14 @@
+; Loads the extension built by `cargo build` in native/wrappers/godot. A game
+; copies this file and points the paths at the libraries it ships.
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.6
+reloadable = true
+
+[libraries]
+linux.debug.x86_64 = "res://../target/debug/libroster_lock_godot.so"
+linux.release.x86_64 = "res://../target/release/libroster_lock_godot.so"
+macos.debug = "res://../target/debug/libroster_lock_godot.dylib"
+macos.release = "res://../target/release/libroster_lock_godot.dylib"
+windows.debug.x86_64 = "res://../target/debug/roster_lock_godot.dll"
+windows.release.x86_64 = "res://../target/release/roster_lock_godot.dll"

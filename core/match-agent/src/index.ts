@@ -3,7 +3,9 @@
 export * from "./handle-room/version-1";
 
 import { join as pathJoin, resolve as pathResolve } from "node:path";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { AddressInfo } from "node:net";
 import {
   CONFIG_FILE_NAME, DEFAULT_MATCH_CONIFG, getConfig, setConfig, configExists, resolveConfigFolders, findConfigFile,
 } from "./config";
@@ -19,7 +21,10 @@ import { createFileSystemRouter } from "./util-routers/file-system";
 import {
   PluginManager, createPluginCommands, syncPluginsToOfficialManifest, DEFAULT_REPO_URL, manifestUrlFromRepo,
 } from "@roster-lock/plugin-runtime";
+import { openIncognitoBrowser } from "./open-browser";
 
+
+const DEFAULT_PORT = 58732;
 
 program
   .name("rosterlock-match-agent")
@@ -48,7 +53,13 @@ for(const command of createPluginCommands({ getDefaultPluginDir: defaultPluginDi
 program
   .command("listen")
   .description("Runs the match-agent server (leave this running while you play - it can serve multiple games/matches at once)")
-  .option("--port <port>", "port to listen on", "58732")
+  .option("--port <port>", `port to listen on (default ${DEFAULT_PORT}, or a random free port with --temp)`)
+  .option(
+    "--temp",
+    "run as a throwaway agent: a fresh temp folder for the config, pieces, plugins and roster-locks, " +
+    "and a random free port unless --port is given - e.g. for running several players on one machine",
+    false
+  )
   .option("--auth-code <string>", "authentication code required for access (overrides the config file)")
   .option("--piece-folder <path>", "folder to store downloaded pieces in (overrides the config file)")
   .option("--plugin-folder <path>", "folder to load plugins from (overrides the config file)")
@@ -71,16 +82,28 @@ program
     "don't install or update plugins to the official manifest before starting"
   )
   .option("--manifest-url <url>", "URL of the official plugin manifest to sync plugins against", manifestUrlFromRepo(DEFAULT_REPO_URL))
+  .option("--debug-plugin-sync", "log each plugin sync step as it happens", false)
   .action(async (options: {
-    port: string, authCode?: string, pieceFolder?: string, pluginFolder?: string, rosterLockFolder?: string,
-    configFile?: string, dev: boolean, pluginSync: boolean, manifestUrl: string,
+    port?: string, temp: boolean, authCode?: string, pieceFolder?: string, pluginFolder?: string,
+    rosterLockFolder?: string, configFile?: string, dev: boolean, pluginSync: boolean, manifestUrl: string,
+    debugPluginSync: boolean,
   }) => {
-    const port = Number(options.port);
+    if(options.temp && options.configFile){
+      throw new Error("--temp makes its own config file - don't combine it with --config-file");
+    }
+    // Port 0 = the OS picks a free one; startServer reports the real one.
+    const port = Number(options.port ?? (options.temp ? 0 : DEFAULT_PORT));
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
       throw new Error(`Invalid port: ${options.port}`);
     }
 
-    const configFilePath = await findConfigFile(options.configFile);
+    // The config's default folders resolve relative to the config file, so a
+    // config inside the temp folder puts pieces/plugins/roster-locks there too.
+    // Left in place on exit - the OS clears its temp folder on its own.
+    const tempFolder = options.temp ? await mkdtemp(pathJoin(tmpdir(), "roster-lock-match-agent-")) : undefined;
+    const configFilePath = tempFolder
+      ? pathJoin(tempFolder, CONFIG_FILE_NAME)
+      : await findConfigFile(options.configFile);
     const existingConfig = (await configExists(configFilePath)) ? await getConfig(configFilePath) : null;
 
     const authCode = options.authCode || existingConfig?.authCode || generateAuthCode();
@@ -111,14 +134,25 @@ program
     // Offline is fine: rooms re-check their own pin before connecting anyway.
     if(options.pluginSync){
       try {
-        const { installed } = await syncPluginsToOfficialManifest(pluginFolder, options.manifestUrl);
+        const { installed } = await syncPluginsToOfficialManifest(
+          pluginFolder, options.manifestUrl, { debug: options.debugPluginSync }
+        );
         for(const p of installed) console.log(`Installed ${p.package}@${p.version}`);
       }catch(e){
         console.warn(`Couldn't sync plugins to the official manifest, starting with what's installed: ${(e as Error).message}`);
       }
     }
 
-    startServer(port, authCode, pluginFolder, pieceFolder, rosterLockFolder, configFilePath, { dev: options.dev });
+    const actualPort = await startServer(
+      port, authCode, pluginFolder, pieceFolder, rosterLockFolder, configFilePath, { dev: options.dev }
+    );
+    if(tempFolder){
+      console.log(`Temp folder: ${tempFolder}`);
+      console.log(`Open http://localhost:${actualPort} - Match Agent URL http://localhost:${actualPort}, Auth Code ${authCode}`);
+      const url = new URL(`http://localhost:${actualPort}`);
+      url.searchParams.set("auth-code", authCode);
+      await openIncognitoBrowser(url.href);
+    }
   });
 
 program
@@ -140,9 +174,10 @@ program
     "--manifest-url <url>",
     "if given, sync plugins to match the official manifest at this URL right after mounting"
   )
+  .option("--debug-plugin-sync", "log each plugin sync step as it happens", false)
   .action(async (targetPath: string, options: {
     pieceFolder: string, pluginFolder: string, rosterLockFolder: string, authCode?: string, force: boolean,
-    manifestUrl?: string,
+    manifestUrl?: string, debugPluginSync: boolean,
   }) => {
     const mountFolder = pathResolve(targetPath);
     await mkdir(mountFolder, { recursive: true });
@@ -169,7 +204,9 @@ program
     console.log(`Wrote ${configFilePath}`);
 
     if(options.manifestUrl){
-      const { installed, priorityChanges } = await syncPluginsToOfficialManifest(pluginFolder, options.manifestUrl);
+      const { installed, priorityChanges } = await syncPluginsToOfficialManifest(
+        pluginFolder, options.manifestUrl, { debug: options.debugPluginSync }
+      );
       for(const p of installed) console.log(`Installed ${p.package}@${p.version}`);
       for(const p of priorityChanges) console.log(`Set priority of ${p.package} to ${p.priority}`);
       console.log(`Plugin sync complete - ${installed.length} plugin(s) installed/updated, ${priorityChanges.length} priority change(s) applied.`);
@@ -195,9 +232,10 @@ program
   )
   .option("--force", "overwrite an existing config at the target location", false)
   .option("--manifest-url <url>", "URL of the official plugin manifest to sync plugins against", manifestUrlFromRepo(DEFAULT_REPO_URL))
+  .option("--debug-plugin-sync", "log each plugin sync step as it happens", false)
   .action(async (authCode: string, options: {
     configFile?: string, pieceFolder: string, pluginFolder: string, rosterLockFolder: string, force: boolean,
-    manifestUrl: string,
+    manifestUrl: string, debugPluginSync: boolean,
   }) => {
     const configFilePath = options.configFile ? pathResolve(options.configFile) : DEFAULT_MATCH_CONIFG;
     const existingConfig = (await configExists(configFilePath)) ? await getConfig(configFilePath) : null;
@@ -222,7 +260,7 @@ program
     console.log(`Wrote ${configFilePath}`);
 
     const { installed, priorityChanges } = await syncPluginsToOfficialManifest(
-      resolvedFolders.pluginFolder, options.manifestUrl
+      resolvedFolders.pluginFolder, options.manifestUrl, { debug: options.debugPluginSync }
     );
     for(const p of installed) console.log(`Installed ${p.package}@${p.version}`);
     for(const p of priorityChanges) console.log(`Set priority of ${p.package} to ${p.priority}`);
@@ -255,7 +293,10 @@ if (require.main === module) {
 export async function startServer(
   port: number, authCode: string, pluginFolder: string, piecesFolder: string, rosterLockFolder: string,
   configFilePath: string, options: { dev?: boolean } = {}
-){
+): Promise<number> {
+  // With port 0 the OS picks the port, so routes ask for it lazily and get
+  // the real one once listening.
+  let boundPort = port;
   const pluginRuntime = await PluginManager.create(pluginFolder);
   const fileDB = getSQLite3FolderDB(piecesFolder, pluginRuntime);
 
@@ -267,10 +308,10 @@ export async function startServer(
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ "hello": "world" }));
   });
-  server.httpRouter.post("/validate-authcode", validateAuthCode(authCode))
+  server.httpRouter.post("/validate-authcode", validateAuthCode(authCode));
 
   const { httpRouter: v1HttpRouter, wsRouter: v1WsRouter } = createV1Routers(
-    fileDB, pluginRuntime, { authCode, getPort: () => port }, configFilePath
+    fileDB, pluginRuntime, { authCode, getPort: () => boundPort }, configFilePath
   );
   server.httpRouter.use("/v1", authMiddleware(authCode), v1HttpRouter);
   server.wsRouter.use("/v1", authMiddleware(authCode), v1WsRouter);
@@ -294,7 +335,12 @@ export async function startServer(
   // tell one route from another.
   server.httpRouter.all("{/*path}", options.dev ? createDevClientHandler() : createStaticClientHandler());
 
-  server.listen(port, () => {
-    console.log(`match-agent listening on port ${port}`);
+  return new Promise<number>((resolve, reject) => {
+    const httpServer = server.listen(port, () => {
+      boundPort = (httpServer.address() as AddressInfo).port;
+      console.log(`match-agent listening on port ${boundPort}`);
+      resolve(boundPort);
+    });
+    httpServer.once("error", reject);
   });
 }

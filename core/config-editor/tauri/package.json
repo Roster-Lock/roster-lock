@@ -12,9 +12,9 @@
     "prepare": "pnpm run build:renderer",
     "build": "run-s build:renderer build:tauri build:chmod",
     "build:tauri": "cargo tauri build",
-    "build:chmod": "chmod +x \"src-tauri/target/release/bundle/appimage/MatchLock Prep App_0.0.0_amd64.AppImage\"",
+    "build:chmod": "chmod +x \"src-tauri/target/release/bundle/appimage/MatchLock Config Editor_0.0.0_amd64.AppImage\"",
     "build:renderer": "rimraf ./dist && tsc -b && vite build",
-    "start": "\"./src-tauri/target/release/bundle/appimage/MatchLock Prep App_0.0.0_amd64.AppImage\"",
+    "start": "\"./src-tauri/target/release/bundle/appimage/MatchLock Config Editor_0.0.0_amd64.AppImage\"",
     "lint": "eslint .",
     "preview": "vite preview"
   },

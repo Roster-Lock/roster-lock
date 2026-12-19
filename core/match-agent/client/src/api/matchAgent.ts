@@ -28,6 +28,8 @@ export type AvailableGameLauncher = {
   // Whether it runs on this computer (the plugin's canSupport, checked by
   // match-agent), with the reason when it doesn't.
   support: { supported: true } | { supported: false, reason: string },
+  // Whether the plugin downloads its own game (match-agent keeps it current).
+  downloadable: boolean,
   engineSha: string,
   gameConfigSchema: unknown,
   localConfigSchema: unknown,

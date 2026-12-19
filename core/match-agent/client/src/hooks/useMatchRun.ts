@@ -7,6 +7,7 @@ import {
 import { useIdentity } from "../context/IdentityContext";
 import { useMatchAgent } from "../context/MatchAgentContext";
 import { startGameLauncher, subscribeToGameProcesses } from "../api/matchAgent";
+import { ensureBinaryConfigured } from "../bridge/ensureLatestBinary";
 
 // What a match needs to run the sync-dl protocol and start the game, handed
 // off by bridge/hostBridge.ts's initiateRelay handler once the matchmaker
@@ -229,6 +230,11 @@ export function useMatchRun(
       update((prev) => ({ ...prev, pluginsOutOfDate: { relayUrl: session.relay.url, mismatches } }));
     };
 
+    // Runs alongside sync-dl so a first-run download doesn't add to the
+    // start. Settles to the error (if any) so it can't reject unobserved.
+    const binaryReady = ensureBinaryConfigured(agentUrl, authCode, session.gameLauncherPlugin)
+      .then(() => null, (e: Error) => e);
+
     syncDownloadOverWebSocket(
       request, authCode,
       { onState, onDownloadProgress, onMachines, onPluginsOutOfDate },
@@ -250,6 +256,9 @@ export function useMatchRun(
         }));
 
         setPhase("starting");
+        const binaryError = await binaryReady;
+        if (cancelled) return;
+        if (binaryError) throw new Error(`Couldn't download the game for ${session.gameLauncherPlugin}: ${binaryError.message}`);
         const connectionConfig = { type: session.coordinator.type, url: session.coordinator.url };
 
         await startGameLauncher(agentUrl, authCode, session.gameLauncherPlugin, {

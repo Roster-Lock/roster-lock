@@ -38,6 +38,23 @@ export async function ensureLatestBinary(
   }
 }
 
+// The host's own safety net for a match about to start: when no executable
+// is configured at all (a fresh install whose matchmaker never sent
+// ensureLatestGameLauncherBinary), download one so the start doesn't fail.
+// Never replaces a configured executable - updating is done before a room,
+// not mid-match, so players in a room stay on the same build.
+export async function ensureBinaryConfigured(
+  matchAgentUrl: string, authCode: string, pluginName: string,
+): Promise<void> {
+  const settings = await getGameLauncherSettings(matchAgentUrl, authCode, pluginName);
+  if (settings.binaryLocation) return;
+  const { binaryLocation } = await updateGameLauncherBinary(matchAgentUrl, authCode, pluginName);
+  // Re-read so a settings write made during the download isn't lost.
+  const current = await getGameLauncherSettings(matchAgentUrl, authCode, pluginName);
+  if (current.binaryLocation) return;
+  await setGameLauncherSettings(matchAgentUrl, authCode, pluginName, { ...current, binaryLocation });
+}
+
 // Backs checkGameLauncherBinary: versions only, nothing downloaded.
 export async function checkBinary(
   matchAgentUrl: string, authCode: string, pluginName: string,

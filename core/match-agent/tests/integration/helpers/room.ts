@@ -6,8 +6,14 @@ import { MessageBridge } from "@roster-lock/utils";
 // the same request sequence against each user's "room side" bridge, so the
 // real encryption/decryption + runSelection + handleDownloads logic inside
 // bindStepsToBridge runs for real, without a relay server or network.
-export async function driveRoomProtocol(users: Array<{ bridge: MessageBridge, publicKey: string }>) {
+export async function driveRoomProtocol(
+  users: Array<{ bridge: MessageBridge, publicKey: string }>, pluginManifestCommit: string | null = null,
+) {
   try {
+    await Promise.all(users.map(async (user) => {
+      await user.bridge.sendRequest("plugin-check", { pluginManifestCommit });
+    }));
+
     const userCommits: Record<string, unknown> = {};
     await Promise.all(users.map(async (user) => {
       userCommits[user.publicKey] = await user.bridge.sendRequest("user-selection", {});

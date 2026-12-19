@@ -45,7 +45,10 @@ function delay(ms: number){
 
 const UNSET_FINAL = Symbol("unset-final");
 const INVALID_FINAL = Symbol("invalid-final");
-async function runRoom(users: Array<{ bridge: MessageBridge, publicKey: UserPublicKey }>){
+async function runRoom(users: Array<{ bridge: MessageBridge, publicKey: UserPublicKey }>, pluginManifestCommit: string | null = null){
+  await Promise.all(users.map(async (user)=>{
+    await user.bridge.sendRequest("plugin-check", { pluginManifestCommit });
+  }));
   const userCommits: Record<UserPublicKey, any> = {};
   await Promise.all(users.map(async (user)=>{
     const commit = await user.bridge.sendRequest("user-selection", {});

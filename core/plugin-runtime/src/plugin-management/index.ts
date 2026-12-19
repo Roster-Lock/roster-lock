@@ -99,30 +99,50 @@ function normalizePackagePath(packagePath: string): string {
 export async function installPlugin(
   pluginDir: string, packagePath: string
 ): Promise<void> {
-  packagePath = normalizePackagePath(packagePath);
-  const packageName = resolvePackageName(packagePath);
+  await installPlugins(pluginDir, [packagePath]);
+}
+
+// One reify for every package rather than one per package: arborist already
+// fetches and extracts a single reify's packages in parallel, while separate
+// reifies on the same pluginDir can't run at once (each rewrites its
+// package.json, lockfile and node_modules). Every package that installs and
+// validates is recorded in plugins.json; the first failure is thrown after.
+export async function installPlugins(
+  pluginDir: string, packagePaths: Array<string>
+): Promise<void> {
+  if(packagePaths.length === 0) return;
+  const normalized = packagePaths.map(normalizePackagePath);
+  const packageNames = normalized.map(resolvePackageName);
 
   const arborist = await newArborist(pluginDir);
-  await arborist.reify({ add: [packagePath] });
+  await arborist.reify({ add: normalized });
 
-  const installedPkgJson = await importPluginPackage(pluginDir, packageName);
-  const version = installedPkgJson.version;
-  const type = installedPkgJson["roster-lock"].pluginType;
-
-  const pluginModule = await importPluginModule(pluginDir, packageName, installedPkgJson);
-
-  validatePluginShape(
-    pluginModule, type, packageName
-  );
+  const results = await Promise.allSettled(packageNames.map(async (packageName) => {
+    const installedPkgJson = await importPluginPackage(pluginDir, packageName);
+    const type = installedPkgJson["roster-lock"].pluginType;
+    const pluginModule = await importPluginModule(pluginDir, packageName, installedPkgJson);
+    validatePluginShape(pluginModule, type, packageName);
+    return {
+      package: packageName, version: installedPkgJson.version, type,
+      priority: installedPkgJson["roster-lock"].priority || 0,
+    };
+  }));
 
   const manifest = readManifest(pluginDir);
-  const existing = manifest.plugins.findIndex((p) => p.package === packageName);
-  if (existing >= 0) {
-    manifest.plugins[existing] = { ...manifest.plugins[existing], version, type };
-  } else {
-    manifest.plugins.push({ package: packageName, version, type, priority: installedPkgJson["roster-lock"].priority || 0 });
+  for(const result of results){
+    if(result.status !== "fulfilled") continue;
+    const { package: packageName, version, type, priority } = result.value;
+    const existing = manifest.plugins.findIndex((p) => p.package === packageName);
+    if (existing >= 0) {
+      manifest.plugins[existing] = { ...manifest.plugins[existing], version, type };
+    } else {
+      manifest.plugins.push({ package: packageName, version, type, priority });
+    }
   }
   writeManifest(pluginDir, manifest);
+
+  const failure = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if(failure) throw failure.reason;
 }
 
 export async function updatePlugin(
@@ -285,13 +305,13 @@ export async function syncPluginsToOfficialManifest(
       });
     }
   }
-  for(const [i, p] of toInstall.entries()){
-    log(`[${i + 1}/${toInstall.length}] Installing ${p.spec}...`);
+  if(toInstall.length){
+    log(`Installing ${toInstall.length} plugin(s): ${toInstall.map((p) => p.spec).join(", ")}...`);
     const installStarted = Date.now();
-    await installPlugin(pluginDir, p.spec);
-    log(`[${i + 1}/${toInstall.length}] Installed ${p.spec} (${Date.now() - installStarted}ms)`);
+    await installPlugins(pluginDir, toInstall.map((p) => p.spec));
+    log(`Installed ${toInstall.length} plugin(s) (${Date.now() - installStarted}ms)`);
+    clearPluginModuleCache(pluginDir);
   }
-  if(toInstall.length) clearPluginModuleCache(pluginDir);
 
   const priorityChanges: Array<{ package: string, priority: number }> = [];
   for(const [packageName, p] of Object.entries(official.plugins)){

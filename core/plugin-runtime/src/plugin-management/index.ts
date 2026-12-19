@@ -7,11 +7,13 @@ import { importPluginModule, clearPluginModuleCache } from "./module";
 import { PluginType, PluginTypeMap, validatePluginType } from "./plugin-types";
 import { fetchOfficialManifest, diffAgainstOfficial, OfficialManifest } from "./official-manifest";
 import { comparePluginsToManifest, PluginMismatch } from "./pinned-manifest";
+import { LocalPluginPackage } from "./local-packages";
 
 export { DEFAULT_PLUGIN_DIR, DEFAULT_REPO_URL, OFFICIAL_RAW_REPO_URL, manifestUrlFromRepo } from "./constants";
 export * from "./plugin-types";
 export * from "./official-manifest";
 export * from "./pinned-manifest";
+export * from "./local-packages";
 export { clearPluginModuleCache } from "./module";
 
 export type PluginEntry = {
@@ -215,13 +217,33 @@ export function getPluginModulesOfType<T extends PluginType>(
   }));
 }
 
+// Whether pluginDir already has `packageName` installed from `local.folder`
+// at its current version - so local-mode sync doesn't re-link every start.
+function isInstalledFromFolder(
+  pluginDir: string, packageName: string, local: LocalPluginPackage, installed: Array<PluginEntry>,
+): boolean {
+  if(installed.find((p) => p.package === packageName)?.version !== local.version) return false;
+  const pkgJsonPath = path.join(pluginDir, "package.json");
+  if(!existsSync(pkgJsonPath)) return false;
+  const specifier = (JSON.parse(readFileSync(pkgJsonPath, "utf-8")) as {
+    dependencies?: Record<string, string>,
+  }).dependencies?.[packageName];
+  if(!specifier?.startsWith("file:")) return false;
+  return path.resolve(pluginDir, specifier.slice(5)) === path.resolve(local.folder);
+}
+
 // Shared by the `plugin sync` CLI command and match-agent's `mount-usb`, so
 // there's one place that decides what "in sync with the official manifest"
 // means to actually install/update/re-prioritize.
+//
+// `localPackages` (see findLocalPluginPackages) is for testing a checkout
+// without publishing: every official plugin found there is installed from
+// its folder (a symlink, so rebuilding it is enough) whatever version it's
+// at, instead of from npm. Plugins not found there still come from npm.
 export async function syncPluginsToOfficialManifest(
   pluginDir: string,
   manifestUrl: string,
-  { debug = false }: { debug?: boolean } = {},
+  { debug = false, localPackages }: { debug?: boolean, localPackages?: Map<string, LocalPluginPackage> } = {},
 ): Promise<{
   installed: Array<{ package: string, version: string }>,
   priorityChanges: Array<{ package: string, priority: number }>,
@@ -241,16 +263,33 @@ export async function syncPluginsToOfficialManifest(
   log(`Diff: ${diff.outdated.length} outdated`);
   log(`Diff: ${diff.priorityMismatch.length} priority mismatch(es)`);
 
-  const toInstall = [
-    ...diff.missing,
-    ...diff.outdated.map((o) => ({ package: o.package, version: o.officialVersion })),
-  ];
+  const fromNpm = new Set([...diff.missing.map((p) => p.package), ...diff.outdated.map((o) => o.package)]);
+  const toInstall: Array<{ package: string, version: string, spec: string }> = [];
+  for(const [packageName, officialEntry] of Object.entries(official.plugins)){
+    const local = localPackages?.get(packageName);
+    if(local){
+      if(local.version !== officialEntry.version){
+        console.warn(
+          `[plugin-sync] ${packageName}: using local ${local.version} (manifest lists ${officialEntry.version})`
+        );
+      }
+      if(isInstalledFromFolder(pluginDir, packageName, local, installed)){
+        log(`${packageName} already installed from ${local.folder}`);
+        continue;
+      }
+      toInstall.push({ package: packageName, version: local.version, spec: local.folder });
+    } else if(fromNpm.has(packageName)){
+      if(localPackages) log(`${packageName} not found locally, installing from npm`);
+      toInstall.push({
+        package: packageName, version: officialEntry.version, spec: `${packageName}@${officialEntry.version}`,
+      });
+    }
+  }
   for(const [i, p] of toInstall.entries()){
-    const spec = `${p.package}@${p.version}`;
-    log(`[${i + 1}/${toInstall.length}] Installing ${spec}...`);
+    log(`[${i + 1}/${toInstall.length}] Installing ${p.spec}...`);
     const installStarted = Date.now();
-    await installPlugin(pluginDir, spec);
-    log(`[${i + 1}/${toInstall.length}] Installed ${spec} (${Date.now() - installStarted}ms)`);
+    await installPlugin(pluginDir, p.spec);
+    log(`[${i + 1}/${toInstall.length}] Installed ${p.spec} (${Date.now() - installStarted}ms)`);
   }
   if(toInstall.length) clearPluginModuleCache(pluginDir);
 
@@ -264,7 +303,7 @@ export async function syncPluginsToOfficialManifest(
   }
 
   log(`Done in ${Date.now() - started}ms`);
-  return { installed: toInstall, priorityChanges };
+  return { installed: toInstall.map((p) => ({ package: p.package, version: p.version })), priorityChanges };
 }
 
 export function getPluginFullOfType<T extends PluginType>(

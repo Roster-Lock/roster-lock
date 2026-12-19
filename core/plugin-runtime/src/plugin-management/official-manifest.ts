@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { z, ZodType } from "zod";
 import semver from "semver";
 import type { PluginEntry } from "./index";
@@ -22,10 +24,20 @@ const officialManifestSchema: ZodType<OfficialManifest> = z.object({
   revoked: z.record(z.string(), z.array(z.string())).optional(),
 });
 
+// `url` may also be a file:// URL or a plain path, so a local checkout's
+// plugin-manifest.json can be tested without pushing it to main first.
+async function readManifestJson(url: string): Promise<unknown> {
+  if(/^https?:\/\//i.test(url)){
+    const res = await fetch(url);
+    if(!res.ok) throw new Error(`Failed to fetch official plugin manifest (${res.status} ${res.statusText}): ${url}`);
+    return await res.json();
+  }
+  const filePath = url.startsWith("file:") ? fileURLToPath(url) : url;
+  return JSON.parse(await readFile(filePath, "utf-8"));
+}
+
 export async function fetchOfficialManifest(url: string): Promise<OfficialManifest> {
-  const res = await fetch(url);
-  if(!res.ok) throw new Error(`Failed to fetch official plugin manifest (${res.status} ${res.statusText}): ${url}`);
-  const json = await res.json();
+  const json = await readManifestJson(url);
   const parsed = officialManifestSchema.safeParse(json);
   if(!parsed.success) throw new Error(`Official plugin manifest at ${url} doesn't match the expected shape`);
   return parsed.data;

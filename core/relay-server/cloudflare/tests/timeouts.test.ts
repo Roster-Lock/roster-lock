@@ -95,8 +95,10 @@ describe("total timeout", () => {
     // room only ever ends via the absolute cap, not by actually finishing or
     // by either user going quiet.
     const neverRespond = () => new Promise(() => {});
+    userA.bridge.onRequest("plugin-check", () => "ok");
     userA.bridge.onRequest("user-selection", () => `commit-${userA.publicKey}`);
     userA.bridge.onRequest("all-selection-for-user-decryption", neverRespond);
+    userB.bridge.onRequest("plugin-check", () => "ok");
     userB.bridge.onRequest("user-selection", () => `commit-${userB.publicKey}`);
     userB.bridge.onRequest("all-selection-for-user-decryption", neverRespond);
 

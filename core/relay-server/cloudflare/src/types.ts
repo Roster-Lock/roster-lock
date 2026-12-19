@@ -31,5 +31,9 @@ export interface Env {
   // Optional: the git clone URL "main" is looked up in. Defaults to the
   // official repo; tests point it at a fake.
   PLUGIN_MANIFEST_REPO?: string;
+  // Dev only: any value but "", "0" or "false" starts rooms at
+  // user-selection, skipping the plugin-check step entirely. For local
+  // runs like examples/mugen, where the plugins come from the checkout.
+  SKIP_PLUGIN_CHECK?: string;
 }
 

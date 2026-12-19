@@ -123,6 +123,7 @@ export async function startTestRoom(testRoom: TestRoom){
 const AGREED_FINAL_SELECTION = { selection: "agreed-final-value" };
 
 export type StepName = (
+  | "plugin-check"
   | "user-selection"
   | "all-selection-for-user-decryption"
   | "all-decryption-for-user-final"
@@ -136,6 +137,8 @@ export type StepOverrides = Partial<Record<StepName, (data: any) => any>>;
 // miniature) - every step just returns a fixed, valid value unless overridden,
 // which is how individual-step-failure tests inject a throw at a given step.
 export function wireHonestResponder(user: TestUser, overrides: StepOverrides = {}){
+  user.bridge.onRequest("plugin-check",
+    overrides["plugin-check"] ?? (() => "ok"));
   user.bridge.onRequest("user-selection",
     overrides["user-selection"] ?? (() => `commit-${user.publicKey}`));
   user.bridge.onRequest("all-selection-for-user-decryption",

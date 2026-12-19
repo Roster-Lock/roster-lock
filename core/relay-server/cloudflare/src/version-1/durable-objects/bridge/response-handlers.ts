@@ -8,6 +8,21 @@ import { successWebhook } from "../webhook";
 import { RoomConfig } from "../../types";
 
 
+export async function handlePluginCheck(room: RoomType, machine: WebSocket, value: any){
+  if(value !== "ok") throw new Error("Invalid Plugin Check Value");
+  const checked = await storeValueInState(
+    room.state, machine, "pluginCheck", "ok",
+    "plugin-check",
+    "user-selection",
+  );
+
+  if(!checked) return;
+
+  await Promise.all(room.state.getWebSockets().map((machine)=>{
+    return makeBridgeRequest(room, machine, "user-selection", {});
+  }));
+}
+
 export async function handleSelection(room: RoomType, machine: WebSocket, value: any){
   const selection = await storeValueInState(
     room.state, machine, "selection", value,

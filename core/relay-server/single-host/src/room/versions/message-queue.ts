@@ -262,7 +262,7 @@ export class RoomManager_MessageQueue {
       publicKey: connection.publicKey,
     }));
 
-    runRoomSteps(users).then(
+    runRoomSteps(users, runtime.config.pluginManifestCommit ?? null).then(
       () => this.completeRoom(roomId),
       (error) => this.failRoom(roomId, errorMessage(error), ""),
     );

@@ -127,7 +127,7 @@ export class RoomManager_SingleProcess {
       publicKey: connection.publicKey,
     }));
 
-    runRoomSteps(users).then(
+    runRoomSteps(users, runtime.config.pluginManifestCommit ?? null).then(
       () => this.completeRoom(roomId, runtime),
       (error) => this.failRoom(roomId, errorMessage(error), ""),
     );

@@ -178,7 +178,9 @@ export const roomWebSocket: WebSocketHandlerCallback = async ({ ws }, params, ne
 
     const connected = await roomManager.connectMachine(roomId, machine, ws);
     if (!connected) {
-      ws.close(4409, "Duplicate connection");
+      // Already connected, or the room already started/ended (e.g. another
+      // machine failed it while this one was connecting).
+      ws.close(4409, "Room not accepting this connection");
       return;
     }
   } catch (e) {

@@ -23,6 +23,7 @@ import {
   resolveLocalPluginSync,
 } from "@roster-lock/plugin-runtime";
 import { openIncognitoBrowser } from "./open-browser";
+import { syncGameLauncherBinaries } from "./sync-game-binaries";
 
 
 const DEFAULT_PORT = 58732;
@@ -89,10 +90,14 @@ program
     "from their folders instead of npm, against <root>/plugin-manifest.json unless --manifest-url is given"
   )
   .option("--debug-plugin-sync", "log each plugin sync step as it happens", false)
+  .option(
+    "--no-binary-sync",
+    "don't download or update game launchers' game executables to their latest release before starting"
+  )
   .action(async (options: {
     port?: string, temp: boolean, authCode?: string, pieceFolder?: string, pluginFolder?: string,
     rosterLockFolder?: string, configFile?: string, dev: boolean, pluginSync: boolean, manifestUrl: string,
-    localPlugins?: string, debugPluginSync: boolean,
+    localPlugins?: string, debugPluginSync: boolean, binarySync: boolean,
   }, command: Command) => {
     if(options.localPlugins && !options.pluginSync){
       throw new Error("--local-plugins only affects plugin sync - don't combine it with --no-plugin-sync");
@@ -156,7 +161,8 @@ program
     }
 
     const actualPort = await startServer(
-      port, authCode, pluginFolder, pieceFolder, rosterLockFolder, configFilePath, { dev: options.dev }
+      port, authCode, pluginFolder, pieceFolder, rosterLockFolder, configFilePath,
+      { dev: options.dev, binarySync: options.binarySync }
     );
     if(tempFolder){
       console.log(`Temp folder: ${tempFolder}`);
@@ -304,13 +310,16 @@ if (require.main === module) {
 
 export async function startServer(
   port: number, authCode: string, pluginFolder: string, piecesFolder: string, rosterLockFolder: string,
-  configFilePath: string, options: { dev?: boolean } = {}
+  configFilePath: string, options: { dev?: boolean, binarySync?: boolean } = {}
 ): Promise<number> {
   // With port 0 the OS picks the port, so routes ask for it lazily and get
   // the real one once listening.
   let boundPort = port;
   const pluginRuntime = await PluginManager.create(pluginFolder);
   const fileDB = getSQLite3FolderDB(piecesFolder, pluginRuntime);
+  // After plugin sync (in `listen`) and before listening, so no room can
+  // start against a missing or stale game executable.
+  if(options.binarySync) await syncGameLauncherBinaries(pluginRuntime, fileDB);
 
   const server = new MatchAgentServer();
   // "{/*path}" = path-to-regexp v8 catch-all; a bare "/" only matches the

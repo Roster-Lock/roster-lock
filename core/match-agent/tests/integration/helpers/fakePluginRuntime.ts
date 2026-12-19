@@ -62,6 +62,21 @@ class FakeGameLauncher implements IGameLauncher {
   getSupportedVersion(): ReturnType<IGameLauncher["getSupportedVersion"]>{
     throw new Error("Not Implemented");
   }
+  canSupport(): ReturnType<IGameLauncher["canSupport"]>{
+    throw new Error("Not Implemented");
+  }
+  validateBinaryLocation(): ReturnType<IGameLauncher["validateBinaryLocation"]>{
+    throw new Error("Not Implemented");
+  }
+  validateGameConfig(): ReturnType<IGameLauncher["validateGameConfig"]>{
+    throw new Error("Not Implemented");
+  }
+  getPreview(): ReturnType<IGameLauncher["getPreview"]>{
+    throw new Error("Not Implemented");
+  }
+  useDefaultPreview(): ReturnType<IGameLauncher["useDefaultPreview"]>{
+    throw new Error("Not Implemented");
+  }
   getBinary(): ReturnType<IGameLauncher["getBinary"]>{
     throw new Error("Not Implemented");
   }

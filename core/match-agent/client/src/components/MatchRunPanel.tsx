@@ -1,5 +1,6 @@
 import { MatchPhase, MatchRunState } from "../hooks/useMatchRun";
 import { RelayRoomStatus } from "./RelayRoomStatus";
+import { PluginsOutOfDate } from "./PluginsOutOfDate";
 
 const PHASE_LABELS: Record<MatchPhase, string> = {
   selecting: "Agreeing on selections",
@@ -35,7 +36,9 @@ export function MatchRunPanel({ run, onHide }: { run: MatchRunState, onHide: () 
         <h1>{matchPhaseLabel(run.phase)}</h1>
         <button type="button" onClick={onHide}>Hide</button>
       </div>
-      {run.error && <p className="error">{run.error}</p>}
+      {run.pluginsOutOfDate
+        ? <PluginsOutOfDate pluginsOutOfDate={run.pluginsOutOfDate} />
+        : run.error && <p className="error">{run.error}</p>}
       {(run.phase === "selecting" || run.phase === "downloading") && run.roomState && <p>{roomStateLabel(run.roomState)}</p>}
       <RelayRoomStatus run={run} />
     </div>

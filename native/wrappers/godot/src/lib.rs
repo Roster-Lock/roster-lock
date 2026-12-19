@@ -319,7 +319,7 @@ pub struct RosterLockRoom {
 
 #[godot_api]
 impl RosterLockRoom {
-    /// The room moved on: "user-selection", "all-selection-for-user-decryption",
+    /// The room moved on: "user-selection" (after "plugin-check"), "all-selection-for-user-decryption",
     /// "all-decryption-for-user-final", "user-download", "all-download", "ended".
     #[signal]
     fn phase_changed(phase: GString);

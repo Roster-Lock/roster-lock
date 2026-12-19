@@ -88,11 +88,14 @@ export function registerRoomChecks(
 ){
   const { describe, it, expect } = api;
 
-  function check(name: string, body: (relay: Relay) => Promise<void>){
+  // Every room starts with plugin-check (section 5.0); `pluginCheck: false`
+  // leaves it to the check itself.
+  function check(name: string, body: (relay: Relay) => Promise<void>, { pluginCheck = true } = {}){
     it(name, async (ctx) => {
       if(!context.supports("roomOpen")) ctx.skip("adapter doesn't implement the room ops");
       const relay = new Relay(context.client());
       await relay.open();
+      if(pluginCheck) expect(result(await relay.request("plugin-check", { pluginManifestCommit: null }))).toBe("ok");
       await body(relay);
     });
   }
@@ -134,7 +137,7 @@ export function registerRoomChecks(
       const completed = relay.events.find((e) => e.type === "completed");
       expect(completed && canonicalJSONStringify(completed.finalSelection)).toBe(canonicalJSONStringify(expected));
       expect(relay.events.filter((e) => e.type === "phase").map((e) => (e as { phase: string }).phase)).toEqual([
-        "all-selection-for-user-decryption", "all-decryption-for-user-final", "user-download", "all-download", "ended",
+        "user-selection", "all-selection-for-user-decryption", "all-decryption-for-user-final", "user-download", "all-download", "ended",
       ]);
     });
 
@@ -150,6 +153,17 @@ export function registerRoomChecks(
       expect((await relay.request("user-selection")).valueType).toBe("result");
       expect((await relay.request("user-selection")).valueType).toBe("error");
     });
+
+    check("answers plugin-check with \"ok\", whatever the pin, and only first", async (relay) => {
+      expect(result(await relay.request("plugin-check", { pluginManifestCommit: "1".repeat(40) }))).toBe("ok");
+      expect((await relay.request("plugin-check", { pluginManifestCommit: null })).valueType).toBe("error");
+      expect((await relay.request("user-selection")).valueType).toBe("result");
+    }, { pluginCheck: false });
+
+    check("lets a relay skip plugin-check, but not run it after user-selection", async (relay) => {
+      expect((await relay.request("user-selection")).valueType).toBe("result");
+      expect((await relay.request("plugin-check", { pluginManifestCommit: null })).valueType).toBe("error");
+    }, { pluginCheck: false });
 
     check("rejects an unknown request", async (relay) => {
       expect((await relay.request("not-a-step")).valueType).toBe("error");

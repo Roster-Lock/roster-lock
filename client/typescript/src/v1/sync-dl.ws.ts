@@ -20,7 +20,13 @@ type ProgressListeners = Partial<{
   onDownloadProgress: (update: RosterLockPeerDownloadUpdate)=>void,
   // The room's machines - arrives once, before any download progress.
   onMachines: (machines: Array<RoomMachine>)=>void,
+  // This machine's plugins don't match the room's pinned versions. The
+  // request rejects right after; the player has to update plugins (restart
+  // match-agent, or syncPluginsForRelay) before joining another room.
+  onPluginsOutOfDate: (mismatches: Array<PluginVersionMismatch>)=>void,
 }>
+
+export type PluginVersionMismatch = { package: string, installedVersion: string | null, pinnedVersion: string };
 
 export async function syncDownloadOverWebSocket(
   {
@@ -67,6 +73,9 @@ export async function syncDownloadOverWebSocket(
   });
   bridge.onEvent("room-machines", (machines)=>{
     progressListeners.onMachines?.(machines);
+  });
+  bridge.onEvent("plugins-out-of-date", (mismatches)=>{
+    progressListeners.onPluginsOutOfDate?.(mismatches);
   });
 
   try {

@@ -7,6 +7,7 @@ import {
   RequestSelectionRequest, RequestSelectionResponse,
   UpdateGameLauncherSettingsRequest, UpdateGameLauncherSettingsResponse,
   ValidateGameConfigRequest, ValidateGameConfigResponse,
+  EnsureLatestGameLauncherBinaryRequest, EnsureLatestGameLauncherBinaryResponse,
   InitiateRelayEvent,
   MatchStatusEvent,
 } from "@roster-lock/types";
@@ -72,6 +73,17 @@ export async function validateGameConfig(
     { pluginName, gameConfig, rosterConfig } satisfies ValidateGameConfigRequest
   );
   return response.problems;
+}
+
+// Asks the host to bring the plugin's game up to the latest release before a
+// room is created or joined, so everyone in it starts on the same build.
+// Rejects only when there's no game at all to fall back to; a failed update
+// with an older build still installed resolves with `error` set.
+export async function ensureLatestGameLauncherBinary(pluginName: string): Promise<EnsureLatestGameLauncherBinaryResponse> {
+  return await bridge.sendRequest(
+    MATCHMAKER_BRIDGE_PATHS.ensureLatestGameLauncherBinary,
+    { pluginName } satisfies EnsureLatestGameLauncherBinaryRequest
+  );
 }
 
 export function initiateRelay(payload: InitiateRelayEvent): void {

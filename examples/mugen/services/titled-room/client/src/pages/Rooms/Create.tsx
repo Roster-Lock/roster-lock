@@ -152,6 +152,9 @@ export function CreateRoomPage() {
         return;
       }
 
+      const binary = await bridge.ensureLatestGameLauncherBinary(gameLauncherPlugin);
+      if (binary.error) console.warn(`Couldn't update ${gameLauncherPlugin}, using the installed build: ${binary.error}`);
+
       const room = await createRoom(TITLED_ROOM_URL, account.token, {
         title, gameLauncherPlugin, rosterConfig, gameConfig, maxPlayers, minPlayers,
         machineId: account.identity.machineId,

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAccount } from "../../context/AccountContext";
 import { listRooms, RoomIndexEntry, getRoom, joinRoom } from "../../api/titledRoom";
+import * as bridge from "../../bridge";
 import { TITLED_ROOM_URL } from "../../config";
 
 export function RoomsBrowsePage() {
@@ -62,6 +63,8 @@ async function attemptToJoinRoom(
   if(numParticipants === current.maxPlayers){
     throw new Error("Already at maximum");
   }
+  const binary = await bridge.ensureLatestGameLauncherBinary(current.gameLauncherPlugin);
+  if (binary.error) console.warn(`Couldn't update ${current.gameLauncherPlugin}, using the installed build: ${binary.error}`);
   await joinRoom(TITLED_ROOM_URL, account.token!, roomId, account.identity!.machineId);
   navigate(`/rooms/${roomId}`)
 }

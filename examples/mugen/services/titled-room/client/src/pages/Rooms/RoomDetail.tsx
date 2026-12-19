@@ -46,7 +46,13 @@ export function RoomDetailPage() {
       try {
         const current = await getRoom(TITLED_ROOM_URL, account.token!, roomId);
         if (cancelled) return;
-        const withUser = current.participants[account.profile!.id]
+        const alreadyIn = Boolean(current.participants[account.profile!.id]);
+        if (!alreadyIn) {
+          const binary = await bridge.ensureLatestGameLauncherBinary(current.gameLauncherPlugin);
+          if (cancelled) return;
+          if (binary.error) console.warn(`Couldn't update ${current.gameLauncherPlugin}, using the installed build: ${binary.error}`);
+        }
+        const withUser = alreadyIn
           ? current
           : await joinRoom(TITLED_ROOM_URL, account.token!, roomId, account.identity!.machineId);
         if (cancelled) return;

@@ -14,12 +14,13 @@ import { corsMiddleware } from "./cors";
 import { createEditorV1Router } from "./editor-support";
 import { MatchAgentServer } from "./server";
 import { createDevClientHandler, createStaticClientHandler } from "./serve-client";
-import { program } from "commander";
+import { program, Command } from "commander";
 import { createV1Routers } from "./handle-room/version-1";
 import { getSQLite3FolderDB } from "./handle-room/version-1/globals/FolderDB";
 import { createFileSystemRouter } from "./util-routers/file-system";
 import {
   PluginManager, createPluginCommands, syncPluginsToOfficialManifest, DEFAULT_REPO_URL, manifestUrlFromRepo,
+  resolveLocalPluginSync,
 } from "@roster-lock/plugin-runtime";
 import { openIncognitoBrowser } from "./open-browser";
 
@@ -82,12 +83,20 @@ program
     "don't install or update plugins to the official manifest before starting"
   )
   .option("--manifest-url <url>", "URL of the official plugin manifest to sync plugins against", manifestUrlFromRepo(DEFAULT_REPO_URL))
+  .option(
+    "--local-plugins <root>",
+    "test plugin sync without publishing: install official plugins found under <root> (e.g. this repo) " +
+    "from their folders instead of npm, against <root>/plugin-manifest.json unless --manifest-url is given"
+  )
   .option("--debug-plugin-sync", "log each plugin sync step as it happens", false)
   .action(async (options: {
     port?: string, temp: boolean, authCode?: string, pieceFolder?: string, pluginFolder?: string,
     rosterLockFolder?: string, configFile?: string, dev: boolean, pluginSync: boolean, manifestUrl: string,
-    debugPluginSync: boolean,
-  }) => {
+    localPlugins?: string, debugPluginSync: boolean,
+  }, command: Command) => {
+    if(options.localPlugins && !options.pluginSync){
+      throw new Error("--local-plugins only affects plugin sync - don't combine it with --no-plugin-sync");
+    }
     if(options.temp && options.configFile){
       throw new Error("--temp makes its own config file - don't combine it with --config-file");
     }
@@ -134,8 +143,11 @@ program
     // Offline is fine: rooms re-check their own pin before connecting anyway.
     if(options.pluginSync){
       try {
+        const { manifestUrl, localPackages } = await resolveLocalPluginSync(
+          options.localPlugins, options.manifestUrl, command.getOptionValueSource("manifestUrl") === "default",
+        );
         const { installed } = await syncPluginsToOfficialManifest(
-          pluginFolder, options.manifestUrl, { debug: options.debugPluginSync }
+          pluginFolder, manifestUrl, { debug: options.debugPluginSync, localPackages }
         );
         for(const p of installed) console.log(`Installed ${p.package}@${p.version}`);
       }catch(e){

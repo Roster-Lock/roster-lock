@@ -8,6 +8,7 @@ import { useAccount } from "../../context/AccountContext";
 import { createRoom, listAllowedGameLaunchers } from "../../api/titledRoom";
 import * as bridge from "../../bridge";
 import { TITLED_ROOM_URL } from "../../config";
+import { useBackHandler } from "../../hooks/useBackHandler";
 
 type InstalledGameLauncher = { id: string, version: string, gameConfigSchema: unknown };
 
@@ -171,6 +172,13 @@ export function CreateRoomPage() {
     }
   };
 
+  // Back = Cancel. Swallowed (not passed to the host) while a create is in
+  // flight, so the room can't be created behind a page that already left.
+  useBackHandler(() => {
+    if (!busy) navigate("/rooms");
+    return true;
+  });
+
   return (
     <div className="page">
       <h1>Create Room</h1>
@@ -261,6 +269,9 @@ export function CreateRoomPage() {
       </label>
       <button type="button" disabled={busy || !title || !gameLauncherPlugin || !rosterConfig} onClick={handleCreate}>
         Create Room
+      </button>
+      <button type="button" disabled={busy} onClick={() => navigate("/rooms")}>
+        Cancel
       </button>
       {error && <p className="error">{error}</p>}
       {validationProblems.length > 0 && (

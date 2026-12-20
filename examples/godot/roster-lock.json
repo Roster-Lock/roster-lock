@@ -94,6 +94,22 @@
             "glob": [
               "stage.json"
             ]
+          },
+          {
+            "name": "select-sound",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "select.wav"
+            ]
+          },
+          {
+            "name": "preview",
+            "classification": "media",
+            "count": 1,
+            "glob": [
+              "preview.png"
+            ]
           }
         ]
       }
@@ -240,13 +256,14 @@
         "id": "city-street",
         "version": {
           "logic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "media": "b9ba8ceab13728c429749e1bdb97f2351ffac0a477954ef6c6f0290cc8bd5918",
+          "media": "e4758afa583159ca888ed4a4c90cf1521cfb2084f8eb80f61c0658991644a1db",
           "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "humanInfo": {
           "name": "City Street",
           "author": "Roster Lock examples",
-          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot",
+          "image": "data:image/png;base64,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"
         },
         "downloadSources": [
           "http://localhost:7442/pieces/stage/city-street.tar"
@@ -258,13 +275,14 @@
         "id": "forest",
         "version": {
           "logic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "media": "ca4de12dce570032d0e6e704dd1a9541c5082a454a3217dbedce3f11e66e804f",
+          "media": "780478e72d9b293be8bb3b5f9ddf476dafea3609d55099ff2493495d1a338049",
           "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "humanInfo": {
           "name": "Forest Clearing",
           "author": "Roster Lock examples",
-          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot",
+          "image": "data:image/png;base64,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"
         },
         "downloadSources": [
           "http://localhost:7442/pieces/stage/forest.tar"
@@ -276,13 +294,14 @@
         "id": "training",
         "version": {
           "logic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          "media": "bf85a535d9512afbcbd98cee669a628f49b03dff476b504586f1e9093b1793db",
+          "media": "19ad9a82c7f75e16dd60f22d27b31ecac467c8597eeccf236b27d74de73c6347",
           "docs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "humanInfo": {
           "name": "Training Grounds",
           "author": "Roster Lock examples",
-          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot"
+          "url": "https://github.com/formula1/roster-lock/tree/main/examples/godot",
+          "image": "data:image/png;base64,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"
         },
         "downloadSources": [
           "http://localhost:7442/pieces/stage/training.tar"

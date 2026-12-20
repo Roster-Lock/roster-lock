@@ -7,6 +7,7 @@
   "scripts": {
     "build-lock": "tsx src/build-lock.ts",
     "services": "tsx src/start-services.ts",
+    "clear-downloads": "tsx src/clear-downloads.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

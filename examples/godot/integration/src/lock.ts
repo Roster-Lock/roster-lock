@@ -35,9 +35,15 @@ const PIECE_DEFINITIONS = {
     assets: [
       asset("model", "media", "stage.glb"),
       asset("info", "media", "stage.json"),
+      asset("select-sound", "media", "select.wav"),
+      asset("preview", "media", "preview.png"),
     ],
   },
 } as RosterLockV1Config["engine"]["pieceDefinitions"];
+
+// Each piece's picture, also embedded in the lock (humanInfo.image: a data
+// URI) so a select screen can show it before the piece is downloaded.
+const PICTURE: Record<string, string> = { character: "profile.png", stage: "preview.png" };
 
 // Every player's stage pick pooled, one drawn with the room's shared random.
 const RANDOM_STAGE = `
@@ -65,19 +71,15 @@ async function piece(pieceType: string, id: string, downloadUrl: string) {
   const name = pieceType === "character"
     ? JSON.parse(readFileSync(join(dir, "stats.json"), "utf8")).name
     : JSON.parse(readFileSync(join(dir, "stage.json"), "utf8")).name;
-  // Characters carry their portrait in the lock too, so a select screen can
-  // show it before the piece is downloaded (humanInfo.image: a data URI).
-  const portrait = join(dir, "profile.png");
-  const image = pieceType === "character"
-    ? `data:image/png;base64,${readFileSync(portrait).toString("base64")}`
-    : undefined;
-  if (image && image.length > 64 * 1024) throw new Error(`${portrait} is over humanInfo.image's 64KB`);
+  const picture = join(dir, PICTURE[pieceType]!);
+  const image = `data:image/png;base64,${readFileSync(picture).toString("base64")}`;
+  if (image.length > 64 * 1024) throw new Error(`${picture} is over humanInfo.image's 64KB`);
   return {
     id,
     version,
     humanInfo: {
       name, author: "Roster Lock examples", url: "https://github.com/formula1/roster-lock/tree/main/examples/godot",
-      ...(image ? { image } : {}),
+      image,
     },
     downloadSources: [`${downloadUrl}/pieces/${pieceType}/${id}.tar`],
     pathVariables: {},

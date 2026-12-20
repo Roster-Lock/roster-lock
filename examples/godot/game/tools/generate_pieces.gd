@@ -1,5 +1,6 @@
 # Writes the example's pieces into ../pieces: 7 characters (one shared model,
-# seven skins, their stats and three sounds each) and 3 stages. Everything is
+# seven skins, their stats, a portrait and three sounds each) and 3 stages
+# (a model, its info, a preview picture and a select sound each). Everything is
 # data - glTF models, JSON and WAV - so a downloaded piece can't run code.
 #   godot --headless --path game --script res://tools/generate_pieces.gd
 # Output is deterministic for a given Godot version; the pieces are
@@ -25,9 +26,10 @@ const CHARACTERS := {
 }
 
 const STAGES := {
-	"training": "Training Grounds",
-	"city-street": "City Street",
-	"forest": "Forest Clearing",
+	# id: name, description
+	"training": ["Training Grounds", "A dirt yard with a sparring mat, practice dummies and a fence."],
+	"city-street": ["City Street", "The middle of a road at dusk, between tower blocks and street lamps."],
+	"forest": ["Forest Clearing", "A grassy clearing ringed by pines and mossy rocks."],
 }
 
 const RATE := 22050
@@ -140,14 +142,14 @@ func _portrait_normal(x: int, y: int) -> Vector3:
 
 # ------------------------------------------------------------ stages
 
-func write_stage(id: String, stage_name: String) -> void:
+func write_stage(id: String, about: Array) -> void:
 	var dir := out_dir.path_join("stage").path_join(id)
 	DirAccess.make_dir_recursive_absolute(dir)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = id.hash()
 	var root := Node3D.new()
 	root.name = "Stage"
-	var info := {"name": stage_name, "spawns": [[0, 0, -1.6], [0, 0, 1.6]], "camera": {"position": [5.5, 3.2, 0], "look_at": [0, 1.1, 0]}}
+	var info := {"name": about[0], "description": about[1], "spawns": [[0, 0, -1.6], [0, 0, 1.6]], "camera": {"position": [5.5, 3.2, 0], "look_at": [0, 1.1, 0]}}
 	match id:
 		"training":
 			add_part(root, "Ground", box(Vector3(14, 0.2, 14)), Vector3(0, -0.1, 0), color(0.55, 0.5, 0.42))
@@ -191,6 +193,138 @@ func write_stage(id: String, stage_name: String) -> void:
 			info.sky = [0.6, 0.75, 0.65]
 	write_glb(root, dir.path_join("stage.glb"))
 	write_json(dir.path_join("stage.json"), info)
+	stage_preview(id, info.sky).save_png(dir.path_join("preview.png"))
+	write_wav(dir.path_join("select.wav"), stage_sound(id))
+
+# A painted picture of the stage, the same size as a character's portrait: its
+# sky over its ground, with the stage's landmarks along the horizon.
+func stage_preview(id: String, sky: Array) -> Image:
+	const SIZE := 160
+	const HORIZON := 92
+	var rng := RandomNumberGenerator.new()
+	rng.seed = id.hash()
+	var image := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var sky_color := Color(sky[0], sky[1], sky[2])
+	for y in HORIZON:
+		image.fill_rect(Rect2i(0, y, SIZE, 1), sky_color.lightened(0.35 * (1.0 - float(y) / HORIZON)))
+	var frame: Color
+	match id:
+		"training":
+			frame = Color(0.2, 0.3, 0.6)
+			_ground(image, HORIZON, Color(0.55, 0.5, 0.42))
+			for i in 9:  # the fence
+				image.fill_rect(Rect2i(6 + i * 18, HORIZON - 14, 4, 16), Color(0.45, 0.3, 0.2))
+			image.fill_rect(Rect2i(0, HORIZON - 11, SIZE, 3), Color(0.45, 0.3, 0.2))
+			image.fill_rect(Rect2i(0, HORIZON - 5, SIZE, 3), Color(0.45, 0.3, 0.2))
+			for i in 4:  # dummies
+				var x := 24 + i * 37
+				image.fill_rect(Rect2i(x - 5, HORIZON - 4, 10, 20), Color(0.65, 0.45, 0.25))
+				_circle(image, Vector2(x, HORIZON - 9), 6.5, Color(0.7, 0.5, 0.3))
+			_quad(image, [Vector2(38, 118), Vector2(122, 118), Vector2(150, 150), Vector2(10, 150)], Color(0.2, 0.3, 0.6))
+		"city-street":
+			frame = Color(0.95, 0.9, 0.4)
+			var x := 0
+			while x < SIZE:  # tower blocks, with lit windows
+				var width := rng.randi_range(18, 30)
+				var height := rng.randi_range(30, 80)
+				var shade := rng.randf_range(0.3, 0.6)
+				var block := Color(shade, shade * 0.9, shade * 0.8)
+				image.fill_rect(Rect2i(x, HORIZON - height, width - 2, height), block)
+				for wy in range(HORIZON - height + 5, HORIZON - 6, 9):
+					for wx in range(x + 4, x + width - 6, 7):
+						if rng.randf() < 0.55:
+							image.fill_rect(Rect2i(wx, wy, 3, 4), Color(1.0, 0.85, 0.45))
+				x += width
+			_ground(image, HORIZON, Color(0.6, 0.6, 0.6))
+			_quad(image, [Vector2(0, HORIZON + 10), Vector2(SIZE, HORIZON + 10), Vector2(SIZE, SIZE), Vector2(0, SIZE)], Color(0.18, 0.18, 0.2))
+			for i in 4:  # lane markings, closer ones bigger
+				var y := HORIZON + 18 + i * i * 4 + i * 6
+				var length := 10 + i * 6
+				image.fill_rect(Rect2i(80 - length / 2, y, length, 2 + i), Color(0.95, 0.9, 0.4))
+			for lamp_x in [14, 146]:
+				image.fill_rect(Rect2i(lamp_x - 1, HORIZON - 30, 3, 42), Color(0.25, 0.25, 0.25))
+				_circle(image, Vector2(lamp_x, HORIZON - 31), 3.5, Color(1.0, 0.9, 0.6))
+		"forest":
+			frame = Color(0.1, 0.45, 0.15)
+			_ground(image, HORIZON, Color(0.25, 0.45, 0.2))
+			var trees := []
+			for i in 14:
+				trees.append(Vector2(rng.randf_range(0, SIZE), rng.randf_range(0, 1)))
+			trees.sort_custom(func(a, b): return a.y < b.y)  # far trees first
+			for tree in trees:
+				var base: float = HORIZON + 4 + tree.y * 50  # nearer is lower and bigger
+				var height: float = 40 + tree.y * 50
+				var width: float = height * 0.45
+				if tree.y > 0.35 and absf(tree.x - 80) < 34:
+					tree.x += 70.0 if tree.x > 80 else -70.0  # keep the clearing open
+				image.fill_rect(Rect2i(int(tree.x) - 2, int(base - height * 0.25), 5, int(height * 0.25)), Color(0.4, 0.27, 0.15))
+				var leaves := Color(0.1, rng.randf_range(0.35, 0.5), 0.15).darkened(0.3 * (1.0 - tree.y))
+				_quad(image, [Vector2(tree.x, base - height), Vector2(tree.x, base - height),
+					Vector2(tree.x + width / 2, base - height * 0.2), Vector2(tree.x - width / 2, base - height * 0.2)], leaves)
+			for i in 4:
+				_circle(image, Vector2(rng.randf_range(50, 110), rng.randf_range(HORIZON + 14, 140)), rng.randf_range(3, 7), Color(0.45, 0.45, 0.45))
+	# A thin frame, like the portraits'.
+	for side in [Rect2i(0, 0, SIZE, 3), Rect2i(0, SIZE - 3, SIZE, 3), Rect2i(0, 0, 3, SIZE), Rect2i(SIZE - 3, 0, 3, SIZE)]:
+		image.fill_rect(side, frame.lightened(0.3))
+	return image
+
+# Ground from the horizon down, a little lighter in the distance.
+func _ground(image: Image, horizon: int, ground: Color) -> void:
+	for y in range(horizon, image.get_height()):
+		image.fill_rect(Rect2i(0, y, image.get_width(), 1), ground.lightened(0.15 * (1.0 - float(y - horizon) / (image.get_height() - horizon))))
+
+func _circle(image: Image, center: Vector2, radius: float, fill: Color) -> void:
+	for y in range(int(center.y - radius), int(center.y + radius) + 1):
+		for x in range(int(center.x - radius), int(center.x + radius) + 1):
+			if Vector2(x, y).distance_to(center) <= radius and x >= 0 and y >= 0 and x < image.get_width() and y < image.get_height():
+				image.set_pixel(x, y, fill)
+
+# A filled convex quad (top-left, top-right, bottom-right, bottom-left).
+func _quad(image: Image, corners: Array, fill: Color) -> void:
+	var polygon := PackedVector2Array(corners)
+	var top := int(minf(corners[0].y, corners[1].y))
+	var bottom := int(maxf(corners[2].y, corners[3].y))
+	for y in range(maxi(top, 0), mini(bottom + 1, image.get_height())):
+		for x in image.get_width():
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), polygon):
+				image.set_pixel(x, y, fill)
+
+# Picking a stage plays its sound: a coach's whistle, a car horn, birdsong.
+func stage_sound(id: String) -> PackedFloat32Array:
+	var samples := PackedFloat32Array()
+	match id:
+		"training":
+			for blast in [0.12, 0.3]:
+				var length := int(RATE * blast)
+				for i in length:
+					var t := float(i) / RATE
+					var envelope := minf(1.0, i / 150.0) * minf(1.0, (length - i) / 300.0)
+					samples.append(sin(TAU * (2600.0 + 90.0 * sin(TAU * 32.0 * t)) * t) * 0.35 * envelope)
+				samples.append_array(_silence(0.06))
+		"city-street":
+			for honk in [0.14, 0.32]:
+				var length := int(RATE * honk)
+				for i in length:
+					var t := float(i) / RATE
+					var envelope := minf(1.0, i / 120.0) * minf(1.0, (length - i) / 250.0)
+					var tone := signf(sin(TAU * 370.0 * t)) * 0.5 + signf(sin(TAU * 466.0 * t)) * 0.5
+					samples.append(tone * 0.25 * envelope)
+				samples.append_array(_silence(0.07))
+		"forest":
+			for chirp in [1.0, 1.15, 0.9]:
+				var length := int(RATE * 0.09)
+				var phase := 0.0
+				for i in length:
+					var progress := float(i) / length
+					phase += TAU * 3200.0 * chirp * (1.0 - 0.35 * progress) / RATE
+					samples.append(sin(phase) * 0.4 * sin(PI * progress))
+				samples.append_array(_silence(0.05))
+	return samples
+
+func _silence(seconds: float) -> PackedFloat32Array:
+	var samples := PackedFloat32Array()
+	samples.resize(int(RATE * seconds))
+	return samples
 
 # ------------------------------------------------------------ helpers
 

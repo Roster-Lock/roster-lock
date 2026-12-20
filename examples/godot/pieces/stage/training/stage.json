@@ -1,5 +1,6 @@
 {
   "name": "Training Grounds",
+  "description": "A dirt yard with a sparring mat, practice dummies and a fence.",
   "spawns": [
     [
       0,

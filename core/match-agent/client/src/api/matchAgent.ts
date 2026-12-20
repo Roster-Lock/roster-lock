@@ -368,23 +368,17 @@ export async function readRosterLock(
   return res.json();
 }
 
-export type DirectoryEntry = { name: string, path: string, isDirectory: boolean };
-export type DirectoryListing = { path: string, parent: string | null, entries: Array<DirectoryEntry> };
+export type RosterLockFileSummary =
+  | { name: string, path: string, status: "valid", title: string, engine: { name: string, version: string } }
+  | { name: string, path: string, status: "invalid", reason: string }
+  | { name: string, path: string, status: "other" };
+export type RosterLockFolderListing = { path: string, files: Array<RosterLockFileSummary> };
 
-// Backs OnScreenFileDialog - a file picker rendered in the page itself
-// rather than a native OS dialog, so it's reachable through the same
-// Move/Select/Back scheme (GlobalNavContext) a gamepad already uses
-// everywhere else. `path` omitted defaults to match-agent's configured
-// rosterLockFolder; `extension` (e.g. ".roster-lock.json") filters which
-// files show up without hiding any folders, so navigation is never blocked.
-export async function listDirectory(
-  matchAgentUrl: string, authCode: string, path?: string, extension?: string
-): Promise<DirectoryListing> {
-  const params = new URLSearchParams();
-  if (path) params.set("path", path);
-  if (extension) params.set("extension", extension);
-  const query = params.toString();
-  const res = await matchAgentFetch(matchAgentUrl, authCode, `/util/file-system/list${query ? `?${query}` : ""}`);
+// Every file directly inside match-agent's configured rosterLockFolder,
+// each already checked (valid roster lock + its engine, invalid + why, or
+// not .json at all) - backs OnScreenFileDialog's list and engine filter.
+export async function listRosterLocks(matchAgentUrl: string, authCode: string): Promise<RosterLockFolderListing> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/util/file-system/roster-locks");
   return res.json();
 }
 

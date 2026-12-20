@@ -23,3 +23,11 @@ export function backHint(
 ): string {
   return inputDevice === "gamepad" ? gamepadButtonLabel(gamepadBindings.back) : keyLabel(keyboardBindings.back);
 }
+
+export function menuHint(
+  inputDevice: "keyboard" | "gamepad",
+  keyboardBindings: { menu: string },
+  gamepadBindings: { menu: number },
+): string {
+  return inputDevice === "gamepad" ? gamepadButtonLabel(gamepadBindings.menu) : keyLabel(keyboardBindings.menu);
+}

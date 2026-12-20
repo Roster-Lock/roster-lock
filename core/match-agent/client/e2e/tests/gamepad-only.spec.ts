@@ -133,20 +133,16 @@ test("a focused <select> doesn't trap Move - gamepad only", async ({ page }) => 
 });
 
 test("picks a file through the on-screen file dialog using only a mocked gamepad", async ({ page }) => {
-  // The dialog lists match-agent's own host filesystem, bounded to its
-  // configured rosterLockFolder (see util-routers/file-system/
-  // resolve-within-root.ts) - a real fixture folder/file inside that exact
-  // folder, not a native dialog's own canned state, is what proves
-  // navigating it with the gamepad actually works. Placed via a nested
-  // folder (rather than typed in via the on-screen keyboard) because
-  // typing a long path one on-screen keypress at a time is slow enough to
-  // risk the test's own timeout - navigating two short folder hops by
-  // d-pad is both faster and closer to this dialog's actual point.
-  const folderName = "roster-lock-e2e-filedialog-fixture";
-  const folder = join(ROSTER_LOCK_FOLDER, folderName);
-  const fixturePath = join(folder, "fixture.roster-lock.json");
-  await mkdir(folder, { recursive: true });
-  await writeFile(fixturePath, JSON.stringify({ version: 1, engine: { name: "x" }, rosters: {} }));
+  // The dialog only ever lists match-agent's configured rosterLockFolder
+  // (no navigating elsewhere - see OnScreenFileDialog), so the fixture
+  // goes straight into it. Other tests may share that folder, so rows are
+  // found by name, not position.
+  const fileName = "e2e-filedialog-fixture.roster-lock.json";
+  const fixturePath = join(ROSTER_LOCK_FOLDER, fileName);
+  await mkdir(ROSTER_LOCK_FOLDER, { recursive: true });
+  await writeFile(fixturePath, JSON.stringify({
+    title: "Fixture", version: 1, engine: { name: "e2e-fixture-engine", version: "1" }, rosters: {},
+  }));
 
   try {
     await installMockGamepad(page);
@@ -164,30 +160,50 @@ test("picks a file through the on-screen file dialog using only a mocked gamepad
     await tapGamepadButton(page, GAMEPAD_BUTTON.select);
     await expect(page).toHaveURL(/\/preview-roster$/);
 
-    // Two Move presses: first lands on the (empty) path input, second on
-    // "Browse..." - confirming it opens the dialog instead of a native OS
-    // one, which a gamepad could never reach at all.
+    // First Move press lands on the browse button - confirming it opens
+    // the in-page dialog, which a gamepad can reach (a native OS one
+    // never could).
     await tapGamepadButton(page, GAMEPAD_BUTTON.dpadDown);
-    await tapGamepadButton(page, GAMEPAD_BUTTON.dpadDown);
-    await expect(page.getByRole("button", { name: "Browse..." })).toBeFocused();
+    const browse = page.getByRole("button", { name: "Browse roster-lock folder..." });
+    await expect(browse).toBeFocused();
     await tapGamepadButton(page, GAMEPAD_BUTTON.select);
     const dialog = page.locator(".onscreen-file-dialog");
     await expect(dialog).toBeVisible();
+    const fixtureRow = dialog.locator(`button[data-name="${fileName}"]`);
+    await expect(fixtureRow).toBeVisible();
+    await expect(fixtureRow).toContainText("Fixture");
 
-    // The path input was left empty, so the dialog opened at match-agent's
-    // own host home directory - navigate into the fixture folder, then
-    // pick the fixture file, by accessible name rather than any assumed
-    // position (a real home directory's own other contents are outside
-    // this test's control).
-    await selectFileDialogEntry(page, `${folderName}/`);
-    const pathInput = page.locator('input[placeholder="Path to a .roster-lock.json file"]');
-    await expect(dialog.getByRole("button", { name: "fixture.roster-lock.json", exact: true })).toBeVisible();
-    await selectFileDialogEntry(page, "fixture.roster-lock.json");
+    // Filter to the fixture's engine: Up from the first file reaches the
+    // engine select, Right steps its options until the engine is chosen.
+    // Other tests may share the folder, so step by value, not a count.
+    await tapGamepadButton(page, GAMEPAD_BUTTON.dpadUp);
+    const engineSelect = dialog.locator(".onscreen-file-dialog-filter select");
+    await expect(engineSelect).toBeFocused();
+    for (let i = 0; i < 10 && (await engineSelect.inputValue()) !== "engine:e2e-fixture-engine"; i++) {
+      await tapGamepadButton(page, GAMEPAD_BUTTON.dpadRight);
+    }
+    await expect(engineSelect).toHaveValue("engine:e2e-fixture-engine");
+    await expect(dialog.locator(".onscreen-file-dialog-list button")).toHaveCount(1);
+    await tapGamepadButton(page, GAMEPAD_BUTTON.dpadDown);
+    await expect(fixtureRow).toBeFocused();
+
+    // Picking a file shows its check first rather than using it outright.
+    await selectFileDialogEntry(page, fileName);
+    await expect(dialog.getByText("Valid roster lock")).toBeVisible();
+    const useFile = dialog.getByRole("button", { name: "Use this file" });
+    await expect(useFile).toBeFocused();
+
+    // Back returns from the check to the file list without closing.
+    await tapGamepadButton(page, GAMEPAD_BUTTON.back);
+    await expect(fixtureRow).toBeVisible();
+    await selectFileDialogEntry(page, fileName);
+    await expect(useFile).toBeFocused();
+    await tapGamepadButton(page, GAMEPAD_BUTTON.select);
 
     await expect(dialog).toBeHidden();
-    await expect(pathInput).toHaveValue(fixturePath);
+    await expect(page.locator(".preview-roster-picked")).toHaveText(`Selected: ${fixturePath}`);
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await rm(fixturePath, { force: true });
   }
 });
 

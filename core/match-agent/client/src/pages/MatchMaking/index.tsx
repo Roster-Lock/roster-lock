@@ -9,6 +9,7 @@ import { SelectionBoard } from "../../components/Selection";
 import { MatchRunBar, MatchRunPanel } from "../../components/MatchRunPanel";
 import { MatchSession, useMatchRun } from "../../hooks/useMatchRun";
 import { GameProcessList } from "../../components/GameProcessList";
+import { useGlobalNav } from "../../context/GlobalNavContext";
 
 const STORAGE_KEY = "match-agent-client:matchmaker-url";
 const SAVED_STORAGE_KEY = "match-agent-client:saved-matchmaker-urls";
@@ -35,6 +36,7 @@ export function MatchMakingPage() {
   const matchAgent = useMatchAgent();
   const identity = useIdentity();
   const { playerSlots } = useJoinSettings();
+  const { keyboardBindings, setBackHandler, runNavAction } = useGlobalNav();
   // The match the iframe handed off (initiateRelay). Run here rather than on
   // a page of its own so the iframe stays loaded while the game runs.
   const [session, setSession] = useState<MatchSession | null>(null);
@@ -48,16 +50,16 @@ export function MatchMakingPage() {
   const [selectedSaved, setSelectedSaved] = useState("");
   const [connectedUrl, setConnectedUrl] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
-  const [iframeLoaded, setIframeLoaded] = useState(-1);
+  const [connectionId, setConnectionId] = useState(-1);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const {
-    connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult,
+    connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult, navigateBack,
     resolveInstall, rejectInstall, closeInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
   } = useHostBridge({
       iframeRef,
-      iframeLoaded,
+      connectionId,
       matchAgent: matchAgent.settings,
       identityKeys: identity.keys,
       machineId: identity.machineId,
@@ -66,7 +68,29 @@ export function MatchMakingPage() {
         setSession(next);
         setLightbox("run");
       },
+      navBindings: { back: keyboardBindings.back, menu: keyboardBindings.menu },
+      onNavAction: runNavAction,
     });
+
+  // Back on this page, from either window: close this page's own lightbox
+  // first, then let the matchmaker step back (leave its room, return to its
+  // room list), and only leave the page once it's at its top level. The
+  // install lightbox deliberately has no casual close (see below), so Back
+  // does nothing while it's up; the selection board suspends nav entirely.
+  const backStateRef = useRef({ lightbox, pendingLightbox, navigateBack });
+  backStateRef.current = { lightbox, pendingLightbox, navigateBack };
+  useEffect(() => {
+    setBackHandler(async () => {
+      const current = backStateRef.current;
+      if (current.pendingLightbox) return true;
+      if (current.lightbox) {
+        setLightbox(null);
+        return true;
+      }
+      return current.navigateBack();
+    });
+    return () => setBackHandler(null);
+  }, [setBackHandler]);
 
   const run = useMatchRun(session, {
     onStatus: (status) => {
@@ -86,7 +110,9 @@ export function MatchMakingPage() {
 
   const handleConnect = (targetUrl: string = url) => {
     localStorage.setItem(STORAGE_KEY, targetUrl);
-    setIframeLoaded(-1);
+    // A fresh id per attempt remounts the <iframe> (it's keyed on it) and
+    // rebuilds the bridge, even when reconnecting to the same URL.
+    setConnectionId(Date.now());
     setErrorMessage(null);
     setConnectedUrl(targetUrl);
     setConnecting(true);
@@ -108,7 +134,7 @@ export function MatchMakingPage() {
     // than leaving `connecting` true against a URL that's no longer shown.
     setConnecting(false);
     setErrorMessage(null);
-    setIframeLoaded(-1);
+    setConnectionId(-1);
   };
 
   const handleIframeError = () => {
@@ -187,11 +213,11 @@ export function MatchMakingPage() {
       {connecting && connectedUrl && (
         <div className="matchmaker-frame-wrap">
           <iframe
+            key={connectionId}
             ref={iframeRef}
             src={connectedUrl}
             className="matchmaker-frame"
             title="Matchmaker"
-            onLoad={() => setIframeLoaded(Date.now())}
             onError={handleIframeError}
           />
         </div>

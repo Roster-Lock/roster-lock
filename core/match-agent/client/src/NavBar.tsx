@@ -1,7 +1,9 @@
-import { Link } from "react-router-dom";
+import { useGlobalNav } from "./context/GlobalNavContext";
+import { menuHint } from "./utils/inputLabels";
 
-// Shared with FullScreenMenu so a gamepad's Start-button menu (see
-// GlobalNavContext) lists exactly the same destinations as this bar.
+// The destinations FullScreenMenu lists - the menu is the only way to
+// reach them, so a gamepad's Start button and a mouse click land on the
+// exact same screen.
 export const NAV_LINKS = [
   { to: "/match-making", label: "Match Making" },
   { to: "/game", label: "Games" },
@@ -12,12 +14,16 @@ export const NAV_LINKS = [
   { to: "/connect", label: "Connect" },
 ];
 
+// A single button rather than a row of links: it doubles as a reminder of
+// which key/button opens the menu, swapping its label to match whichever
+// input device was used last (and whatever's been rebound on Controls).
 export function NavBar() {
+  const { inputDevice, keyboardBindings, gamepadBindings, runNavAction } = useGlobalNav();
   return (
     <nav className="nav-bar">
-      {NAV_LINKS.map((link) => (
-        <Link key={link.to} to={link.to}>{link.label}</Link>
-      ))}
+      <button type="button" className="nav-bar-menu-button" onClick={() => runNavAction("menu")}>
+        Open Menu ({menuHint(inputDevice, keyboardBindings, gamepadBindings)})
+      </button>
     </nav>
   );
 }

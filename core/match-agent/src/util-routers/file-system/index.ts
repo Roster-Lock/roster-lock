@@ -1,7 +1,7 @@
 import { HTTPRouter } from "../../utils/http-router";
 import { FileSystemEnv } from "./env";
 import { listDirectoryRoute } from "./list";
-import { readRosterLock, pickRosterLockFile } from "./roster-lock";
+import { readRosterLock, pickRosterLockFile, listRosterLocks } from "./roster-lock";
 
 export * from "./env";
 export * from "./list";
@@ -18,6 +18,7 @@ export function createFileSystemRouter(rosterLockFolder: string): HTTPRouter {
   const router = new HTTPRouter();
   router.get("/list", listDirectoryRoute.bind(env));
   router.get("/roster-lock", readRosterLock.bind(env));
+  router.get("/roster-locks", listRosterLocks.bind(env));
   router.post("/roster-lock/pick", pickRosterLockFile.bind(env));
   return router;
 }

@@ -102,6 +102,12 @@ export async function startMatchAgent(
       "--auth-code", authCode,
       "--piece-folder", folder,
       "--plugin-folder", pluginFolder,
+      // installRequiredPlugins() below installs exactly what the roster
+      // needs from this repo - syncing to the remote manifest and
+      // downloading game-launcher binaries (ikemen-go) first is slow and
+      // delays listen() past waitForHttpOk's timeout.
+      "--no-plugin-sync",
+      "--no-binary-sync",
     ]
   );
   await waitForHttpOk(matchAgentUrl, 15_000);

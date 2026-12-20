@@ -1,24 +1,17 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServices, Services } from "../src/services.js";
 import { EXAMPLE_DIR, GAME_DIR, REPO_DIR } from "../src/paths.js";
+import { findGodot } from "../src/godot.js";
 
 // Two copies of the Godot game play a whole match in --autoplay mode against
 // the example's services: matchmaking, the Roster Lock room (selections,
 // validation, merged stage, piece downloads), WebRTC through the game
 // coordinator, the shared seed and every turn's commit/reveal. Both must
 // report the same fight. Needs ./setup.sh to have run.
-
-function findGodot(): string | undefined {
-  for (const candidate of [process.env.GODOT, join(homedir(), ".local/bin/godot"), "godot"]) {
-    if (!candidate) continue;
-    try { execFileSync(candidate, ["--version", "--headless"], { stdio: "ignore" }); return candidate; }
-    catch { /* next */ }
-  }
-}
 
 const godot = findGodot();
 const ready = godot

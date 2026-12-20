@@ -8,6 +8,7 @@
     "build-lock": "tsx src/build-lock.ts",
     "services": "tsx src/start-services.ts",
     "clear-downloads": "tsx src/clear-downloads.ts",
+    "play": "tsx src/play.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -46,7 +46,13 @@ godot --path game                   # once per player - two windows on one machi
 ```
 
 Two copies on one machine share `user://pieces` - the pieces folder is safe
-to share: one downloads a piece, the other waits for it. Command-line options
+to share: one downloads a piece, the other waits for it.
+
+To keep downloads in the repo where you can see them, run the game with
+`pnpm play` from `integration/` instead: its pieces folder is
+`local-pieces/NAME` (git-ignored). `pnpm play a` and `pnpm play b` are two
+machines with separate downloads; `--fresh` empties the folder first, and
+other options go to the game (`pnpm play a --name=Alice`). Command-line options
 (after `--`) are listed in [`game/scripts/game.gd`](game/scripts/game.gd).
 
 ## Layout

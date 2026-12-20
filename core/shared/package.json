@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/shared",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Shared utilities, variables, etc between client and server",
   "keywords": [
     "roster-lock",

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/direct-ip-coordinator",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Client half of the direct-IP coordinator: connects players' machines for a direct-TCP game (localhost, LAN, internet, or a WebRTC tunnel), as decided by @roster-lock/direct-ip-coordinator-server",
   "repository": {
     "type": "git",

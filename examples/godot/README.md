@@ -10,7 +10,8 @@ Roster Lock game needs, running locally.
   spark, frost, chrome), each with HP, speed, three attacks and three sounds;
   3 stages (training grounds, city street, forest), each with a description
   and a select sound. Pieces already on this machine are marked, and picking
-  a downloaded piece plays its select sound. Each fighter's portrait
+  a downloaded piece plays its select sound; one that isn't here yet has a
+  Download button (`RosterLockDownload`), so the match doesn't wait for it. Each fighter's portrait
   (`profile.png`) and each stage's preview (`preview.png`) is also embedded
   in the lock as `humanInfo.image`, so the select screen shows it before
   anything downloads.

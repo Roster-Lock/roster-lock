@@ -8,6 +8,8 @@
 #   --autoplay           pick, queue and fight without input; prints the
 #                        result as "RESULT {json}" and quits (used by tests)
 #   --character=ID --stage=ID   autoplay's picks (default: random)
+#   --download-picks     autoplay downloads each pick from its select page
+#                        (as a player's Download button does) before the match
 #   --leave-at-turn=N    autoplay leaves the match at turn N (tests)
 #   --screenshots=FOLDER  saves a PNG of each screen (and every few seconds of
 #                        the fight) there - for checking the UI without watching

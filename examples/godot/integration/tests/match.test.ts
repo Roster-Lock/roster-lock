@@ -119,6 +119,20 @@ describe.skipIf(!ready)("the Godot example: two players, one match", () => {
     }
   }, 240_000);
 
+  it("a pick downloaded from the select page is already there when the match starts", async () => {
+    const picks = [{ character: "black", stage: "training" }, { character: "white", stage: "training" }];
+    const [a, b] = await Promise.all([
+      play("A", join(scratch, "pre-a"), picks[0], { args: ["--download-picks"] }),
+      play("B", join(scratch, "pre-b"), picks[1]),
+    ]);
+    expect(a, JSON.stringify(a)).toMatchObject({ ok: true });
+    expect(b, JSON.stringify(b)).toMatchObject({ ok: true });
+    expect(a.origins["character/black"]).toBe("indexed");
+    expect(a.origins["stage/training"]).toBe("indexed");
+    expect(a.origins["character/white"]).toBe("downloaded");
+    expect(b.origins["character/white"]).toBe("downloaded");
+  }, 120_000);
+
   it("a player who leaves mid-fight hands the other a forfeit win", async () => {
     const picks = { character: "blue", stage: "training" };
     const [stayed, left] = await Promise.all([

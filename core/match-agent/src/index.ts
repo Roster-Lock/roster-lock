@@ -327,7 +327,10 @@ export async function startServer(
   server.httpRouter.use("{/*path}", corsMiddleware);
   server.httpRouter.get("/health", ({ res })=>{
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ "hello": "world" }));
+    res.end(JSON.stringify({
+      "hello": "world",
+      "whoami": "A Roster-Lock Match Agent"
+    }));
   });
   server.httpRouter.post("/validate-authcode", validateAuthCode(authCode));
 

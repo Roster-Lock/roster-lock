@@ -73,7 +73,15 @@ app.post('/join', async (req: Request, res: Response) => {
     rosterConfigHash: rosterHash,
   };
 
-  const storedUser = matchmakingQueue.join(queuedUser);
+  // Express 4 doesn't catch async handler rejections; an uncaught throw here
+  // would take the whole server down.
+  let storedUser;
+  try {
+    storedUser = matchmakingQueue.join(queuedUser);
+  } catch (err) {
+    console.error("Failed to join queue", err);
+    return res.status(500).json({ error: err instanceof Error ? err.message : "Failed to join queue" });
+  }
 
   console.log(`Machine ${body.machineId} joined queue. Queue length: ${matchmakingQueue.totalUsers}`);
 

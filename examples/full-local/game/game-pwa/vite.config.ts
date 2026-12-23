@@ -36,6 +36,11 @@ export default defineConfig({
   ],
   server: {
     port: 5180,
+    // Vite's default `localhost` can bind IPv6 loopback (::1) only, and
+    // Firefox gathers no WebRTC ICE candidates at all for a page loaded over
+    // ::1 - every match then dies with the coordinator's "Timeout". IPv4
+    // loopback works, and http://localhost:5180 still reaches it.
+    host: "127.0.0.1",
   },
   // These are workspace packages (pnpm symlinks), which Vite otherwise
   // treats as source rather than optimizable deps and serves straight from

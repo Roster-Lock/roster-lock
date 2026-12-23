@@ -132,10 +132,7 @@ func run_room() -> Variant:
 		"relayUrl": Game.match_info.relayUrl,
 		"roomId": Game.match_info.roomId,
 		"privateKey": Game.key.private_key(),
-		"playerSelections": {"0": {
-			"character": [{"id": Game.choice.character, "required": {}}],
-			"stage": [{"id": Game.choice.stage, "required": {}}],
-		}},
+		"playerSelections": {"0": _selection()},
 		"lock": Game.lock,
 	}, Game.pieces)
 	if error != "":
@@ -190,3 +187,10 @@ func _fail(reason: String) -> void:
 		Game.fail(reason)
 	else:
 		load_status.get_parent().add_child(UI.button("Back to selection", func(): Game.go("characters")))
+
+# This player's picks as the room wants them: {piece type: [{id, required}]}.
+func _selection() -> Dictionary:
+	var selection := {}
+	for piece_type in Game.choice:
+		selection[piece_type] = [{"id": Game.choice[piece_type], "required": {}}]
+	return selection

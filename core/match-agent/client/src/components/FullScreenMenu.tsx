@@ -4,9 +4,8 @@ import { NAV_LINKS } from "../NavBar";
 import { useGlobalNav } from "../context/GlobalNavContext";
 import { backHint } from "../utils/inputLabels";
 
-// Opened by Space / a gamepad's Start button - see GlobalNavContext. Lets
-// either device reach NavBar's links in one press rather than
-// roving-focusing all the way up to them from wherever the page scrolled.
+// Opened by Space / a gamepad's Start button (see GlobalNavContext) or
+// NavBar's "Open Menu" button - the shell's only list of pages.
 export function FullScreenMenu({ containerRef, open, onClose }: {
   containerRef: RefObject<HTMLDivElement | null>,
   open: boolean,

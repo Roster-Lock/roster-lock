@@ -16,6 +16,8 @@ export function toGameRoom(peerRoom: PeerRoom): Room {
   return {
     userIds: peerRoom.users,
     onAction,
+    onUserLeave: peerRoom.onUserLeave,
+    onRoomInvalid: peerRoom.onRoomInvalid,
     broadcastAction(actionType, body){
       peerRoom.broadcastAction({ actionType, body } satisfies GameRoomMessage);
     },

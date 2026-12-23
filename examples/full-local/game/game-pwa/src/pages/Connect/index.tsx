@@ -3,11 +3,13 @@ import { useNavigate, Link } from "react-router-dom";
 import { validateAuthCode } from "@roster-lock/ts-client";
 import { useGameSession } from "../../context/GameSessionContext";
 import { describeError } from "../../utils/describeError";
+import { MatchAgentUrlFields } from "../../components/MatchAgentUrlFields";
 
 export function ConnectScreen() {
   const navigate = useNavigate();
   const { matchAgent, user, connected, connect, updateSettings } = useGameSession();
 
+  const [url, setUrl] = useState(matchAgent.url);
   const [authCode, setAuthCode] = useState(matchAgent.authCode);
   const [showAuthCode, setShowAuthCode] = useState(false);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
@@ -55,13 +57,13 @@ export function ConnectScreen() {
     setError(null);
     setChecking(true);
     try {
-      const isValid = await validateAuthCode(authCode, matchAgent.url);
+      const isValid = await validateAuthCode(authCode, url);
       if (!isValid) {
         setError("Auth code was rejected by the match agent.");
         setChecking(false);
         return;
       }
-      updateSettings({ ...matchAgent, authCode });
+      updateSettings({ ...matchAgent, url, authCode });
       await connect(displayName || "Player");
       navigate("/roster");
     } catch (err) {
@@ -82,12 +84,22 @@ export function ConnectScreen() {
     <div>
       <h1>Connect to Match Agent</h1>
       <p className="status">
-        Match agent at <code>{matchAgent.url}</code> needs an auth code.
+        Point this at your match agent and enter its auth code.
       </p>
 
       {error && <div className="banner">{error}</div>}
 
       <form onSubmit={handleSubmit}>
+        <MatchAgentUrlFields
+          url={url}
+          onChange={(newUrl) => {
+            setUrl(newUrl);
+            // The banner is about the previous URL - the fields' own health
+            // check reports on the new one.
+            setError(null);
+          }}
+        />
+
         <label htmlFor="authCode">Auth Code</label>
         <div className="input-with-toggle">
           <input
@@ -121,7 +133,7 @@ export function ConnectScreen() {
       </form>
 
       <p className="status">
-        <Link to="/settings">Wrong match agent / matchmaker / game coordinator?</Link>
+        <Link to="/settings">Wrong matchmaker / game coordinator?</Link>
       </p>
     </div>
   );

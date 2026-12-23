@@ -29,12 +29,12 @@ const PING_TIMEOUT = 5_000;
 // pattern of accumulating one incoming message at a time into Durable
 // Object storage (that existed to survive hibernation between messages,
 // which an always-on in-memory process doesn't need).
-export async function runRoomSteps(users: Array<RoomUser>) {
+export async function runRoomSteps(users: Array<RoomUser>, pluginManifestCommit: string | null) {
   const pingAbortController = new AbortController();
 
   try {
     await Promise.race([
-      runRoom(users),
+      runRoom(users, pluginManifestCommit),
       Promise.race(users.map(user => keepPing(user.bridge, pingAbortController.signal))),
       Promise.race(users.map(user => waitForError(user.bridge))),
     ]);
@@ -81,7 +81,15 @@ function delay(ms: number) {
 
 const UNSET_FINAL = Symbol("unset-final");
 const INVALID_FINAL = Symbol("invalid-final");
-async function runRoom(users: Array<RoomUser>) {
+async function runRoom(users: Array<RoomUser>, pluginManifestCommit: string | null) {
+  // Every machine confirms it runs the room's pinned plugin versions before
+  // anything else (docs/v2/room-protocol-v1.md section 5.0). A mismatch
+  // comes back as an error response, which fails the room with its reason.
+  await Promise.all(users.map(async (user) => {
+    const result = await user.bridge.sendRequest("plugin-check", { pluginManifestCommit });
+    if (result !== "ok") throw new Error("Invalid Plugin Check Value");
+  }));
+
   const userCommits: Record<UserPublicKey, any> = {};
   await Promise.all(users.map(async (user) => {
     const commit = await user.bridge.sendRequest("user-selection", {});

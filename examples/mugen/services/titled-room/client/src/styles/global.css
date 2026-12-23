@@ -104,3 +104,54 @@ button:disabled {
   font-size: 0.85rem;
   font-style: italic;
 }
+
+/* Create Room's plugin-install status, pinned to the bottom of the iframe. The
+   actual confirm/install UI is the host's lightbox; this just keeps this page
+   from looking idle while that request is pending. */
+.install-status-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 1rem;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+.install-status-bar[data-phase="done"] { border-top-color: var(--accent); }
+.install-status-bar[data-phase="failed"] { border-top-color: var(--error); }
+
+.install-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.install-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* The bridge reports no byte-level progress (install is one request), so this
+   is an indeterminate sliding fill rather than a percentage. */
+.install-progress-fill {
+  width: 35%;
+  height: 100%;
+  background: var(--accent);
+  animation: install-progress-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes install-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+/* Keep the bar from covering the page's last controls (e.g. Create Room). */
+.page:has(.install-status-bar) { padding-bottom: 5rem; }

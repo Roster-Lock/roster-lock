@@ -9,7 +9,7 @@ import { encryptJSON, decryptJSON } from "../handleRoomSelections/encryption";
 import { createRandomSeed } from "../handleRoomSelections/random";
 import { z, ZodType } from "zod";
 import { UserSelectionSchema } from "../schema/selected";
-import { PluginManager } from "@roster-lock/plugin-runtime";
+import { PluginManager, PluginMismatch } from "@roster-lock/plugin-runtime";
 import { handleDownloads } from "../handleDownloads";
 import { IFolderDB } from "../globals/FolderDB";
 import { GameCompletionContext } from "../globals/types";
@@ -29,6 +29,7 @@ type MachinePublicKey = string;
 type EncryptedValue = Awaited<ReturnType<typeof encryptJSON>>;
 
 type RoomState = (
+  | { state: "plugin-check" }
   | { state: "user-selection" }
   | { state: "all-selection-for-user-decryption" }
   | { state: "all-decryption-for-user-final", encrypted: Record<MachinePublicKey, EncryptedValue["encryptedValue"]> }
@@ -54,6 +55,10 @@ type RoomArgs = {
   // see game-launcher/start.ts's gameEnded handler, which has no other way to
   // recover this (it's a separate request cycle from this one entirely).
   onGameComplete?: (ctx: GameCompletionContext) => void,
+  // Answers the room's first step (docs/v2/room-protocol-v1.md section 5.0):
+  // throws when this machine's plugins don't match the room's pinned
+  // commit, which fails the room with that message. Absent = always "ok".
+  checkPlugins?: (pluginManifestCommit: string | null) => Promise<void>,
 }
 
 export type ProgressListeners = Partial<{
@@ -64,6 +69,9 @@ export type ProgressListeners = Partial<{
   // The room's machines, as the relay lists them - sent once, before any
   // download progress, so updates can be matched to a display name.
   onMachines: (machines: Array<RoomMachine>)=>void,
+  // This machine's plugins don't match the room's pin - sent just before the
+  // room fails, so the client can tell the player to update.
+  onPluginsOutOfDate: (mismatches: Array<PluginMismatch>)=>void,
 }>
 
 type UserInput = {
@@ -89,13 +97,14 @@ export function bindStepsToBridge(
     lockConfig,
     gameControlledSelections,
     onGameComplete,
+    checkPlugins,
   }: RoomArgs,
   progressListeners: ProgressListeners = {}
 ): Promise<RosterLockV1SyncDLResult>{
   const { resolve, reject, promise } = Promise.withResolvers<RosterLockV1SyncDLResult>();
   const downloadAbort = new AbortController();
   const heartbeat = trackHeartbeat(30_000);
-  const stateTracker = new StateTracker({ state: "user-selection" }, progressListeners);
+  const stateTracker = new StateTracker({ state: "plugin-check" }, progressListeners);
 
   const rngSeed = createRandomSeed();
   const ownEncrypted = encryptJSON({ selections: ownSelections, randomSeed: rngSeed });
@@ -108,11 +117,28 @@ export function bindStepsToBridge(
     return "pong";
   });
 
+  // Confirm this machine runs the room's pinned plugin versions
+  let pluginCheckStarted = false;
+  bridge.onRequest("plugin-check", async (data)=>{
+    heartbeat.heartBeat();
+    if(stateTracker.get().state !== "plugin-check" || pluginCheckStarted) throw new Error("Invalid State");
+    const casted = PluginCheckSchema.safeParse(data);
+    if(!casted.success) throw new Error("Invalid Plugin Check");
+    pluginCheckStarted = true;
+    await checkPlugins?.(casted.data.pluginManifestCommit);
+    stateTracker.set({ state: "user-selection" });
+    return "ok";
+  });
+
   // Return Encrypted Selections
+  // A relay may skip plugin-check (SKIP_PLUGIN_CHECK, a dev setting) and
+  // start here - no weaker than a relay sending a null pin. Not while a
+  // plugin-check it did send is still running, though.
   bridge.onRequest("user-selection", async ()=>{
     heartbeat.heartBeat();
     const state = stateTracker.get();
-    if(state.state !== "user-selection") throw new Error("Invalid State");
+    const skippedPluginCheck = state.state === "plugin-check" && !pluginCheckStarted;
+    if(state.state !== "user-selection" && !skippedPluginCheck) throw new Error("Invalid State");
     const { encryptedValue } = await ownEncrypted;
     stateTracker.set({ state: "all-selection-for-user-decryption" });
     return encryptedValue;
@@ -276,6 +302,8 @@ export function bindStepsToBridge(
     })
   ]);
 }
+
+const PluginCheckSchema = z.object({ pluginManifestCommit: z.string().nullable() });
 
 const EncryptedSelectionSchema: ZodType<Record<MachinePublicKey, EncryptedValue["encryptedValue"]>> = z.record(z.string(), z.string());
 

@@ -3,6 +3,8 @@
 //! - `RosterLockPieces` (RefCounted): a pieces folder - `open({...})`.
 //! - `RosterLockRoom` (Node): runs one room on a background thread and emits
 //!   its events as signals from `_process`, on the main thread.
+//! - `RosterLockDownload` (Node): downloads one piece of a lock outside a
+//!   room (say, from a select screen), the same way.
 //!
 //! Requests and options are Dictionaries with the same fields the C
 //! interface takes as JSON (native/rust/c/include/roster_lock.h). Godot
@@ -15,7 +17,7 @@ use roster_lock::core::room::RoomEvent;
 use roster_lock::relay_client::{default_script_runners, spawn_room, RoomHandle, RoomRequest};
 use serde_json::{Map, Number, Value};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 
 struct RosterLockExtension;
 
@@ -199,6 +201,8 @@ impl RosterLockMachineKey {
 #[class(base=RefCounted, init)]
 pub struct RosterLockPieces {
     store: Option<Arc<Mutex<LocalPieceStore>>>,
+    /// The options it was opened with, for RosterLockDownload's own store.
+    options: Option<Value>,
 }
 
 #[godot_api]
@@ -209,11 +213,14 @@ impl RosterLockPieces {
     #[func]
     fn open(&mut self, options: VarDictionary) -> GString {
         let result = variant_to_json(&options.to_variant()).and_then(|options| {
-            roster_lock::open_piece_store_from_json(&options, real_path).map_err(|e| e.to_string())
+            roster_lock::open_piece_store_from_json(&options, real_path)
+                .map(|store| (store, options))
+                .map_err(|e| e.to_string())
         });
         match result {
-            Ok(store) => {
+            Ok((store, options)) => {
                 self.store = Some(Arc::new(Mutex::new(store)));
+                self.options = Some(options);
                 GString::new()
             }
             Err(error) => GString::from(error.as_str()),
@@ -319,7 +326,7 @@ pub struct RosterLockRoom {
 
 #[godot_api]
 impl RosterLockRoom {
-    /// The room moved on: "user-selection", "all-selection-for-user-decryption",
+    /// The room moved on: "user-selection" (after "plugin-check"), "all-selection-for-user-decryption",
     /// "all-decryption-for-user-final", "user-download", "all-download", "ended".
     #[signal]
     fn phase_changed(phase: GString);
@@ -420,5 +427,160 @@ impl INode for RosterLockRoom {
     fn exit_tree(&mut self) {
         // Leaving the tree ends the room, as freeing the node would.
         self.cancel();
+    }
+}
+
+// ---------------------------------------------------------------- RosterLockDownload
+
+enum DownloadMessage {
+    Progress(Value),
+    Done(Result<Value, String>),
+}
+
+/// Downloads one piece of a lock outside a room - a player fetching a piece
+/// from the select screen, so the match doesn't wait for it. Add it to the
+/// tree, connect its signals, call start(). Exactly one of `completed` or
+/// `failed` is emitted, last.
+///
+/// It uses its own connection to the pieces folder, so the
+/// RosterLockPieces' locate() and asset_files() don't wait on the download,
+/// and a room that needs the same piece waits for it, as a second game
+/// sharing the folder would. Freeing the node stops the signals, not the
+/// download: the piece still lands in the folder.
+#[derive(GodotClass)]
+#[class(base=Node, init)]
+pub struct RosterLockDownload {
+    events: Option<mpsc::Receiver<DownloadMessage>>,
+    base: Base<Node>,
+}
+
+#[godot_api]
+impl RosterLockDownload {
+    /// `{type, pieceType, pieceVersions, progress?, error?}`, type being
+    /// "download-start", "download-progress", "download-validation",
+    /// "download-failure" (one source failed; the next is tried) or
+    /// "download-finished". At most one "download-progress" per frame.
+    #[signal]
+    fn progress(update: VarDictionary);
+
+    /// The piece is here: `{folder, origin: "downloaded"|"indexed"|"bundled",
+    /// pieceVersions, ...}`, folder as an OS path.
+    #[signal]
+    fn completed(result: VarDictionary);
+
+    #[signal]
+    fn failed(reason: GString);
+
+    /// Starts downloading a piece of the lock (a Dictionary or the lock
+    /// file's text) into `pieces`' folder. A piece already there completes
+    /// at once. Returns "" if it started; problems after that arrive as
+    /// `failed`.
+    #[func]
+    fn start(
+        &mut self,
+        lock: Variant,
+        piece_type: GString,
+        piece_id: GString,
+        pieces: Gd<RosterLockPieces>,
+    ) -> GString {
+        if self.events.is_some() {
+            return "this RosterLockDownload is already downloading".into();
+        }
+        let Some(options) = pieces.bind().options.clone() else {
+            return "the RosterLockPieces isn't open".into();
+        };
+        let lock = match lock_json(&lock) {
+            Ok(lock) => lock,
+            Err(error) => return GString::from(error.as_str()),
+        };
+        // Opened here: real_path needs the main thread.
+        let mut store = match roster_lock::open_piece_store_from_json(&options, real_path) {
+            Ok(store) => store,
+            Err(error) => return GString::from(error.to_string().as_str()),
+        };
+        let (piece_type, piece_id) = (piece_type.to_string(), piece_id.to_string());
+        // ensure_pieces takes a final selection; one shared pick is one piece.
+        let mut selection = Map::new();
+        selection.insert(
+            piece_type.clone(),
+            serde_json::json!({ "type": "shared", "value": [{ "id": piece_id, "required": {} }] }),
+        );
+        let selection = Value::Object(selection);
+        let (send, events) = mpsc::channel();
+        std::thread::spawn(move || {
+            let progress = send.clone();
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut report = |update: Value| {
+                    let _ = progress.send(DownloadMessage::Progress(update));
+                };
+                store
+                    .ensure_pieces(&lock, &selection, &mut report)
+                    .map_err(|e| e.to_string())
+                    .and_then(|results| {
+                        results
+                            .get(&piece_type)
+                            .and_then(|by_id| by_id.get(&piece_id))
+                            .cloned()
+                            .ok_or_else(|| "the download gave no result".to_string())
+                    })
+            }));
+            let result = outcome.unwrap_or_else(|_| Err("the download panicked".to_string()));
+            let _ = send.send(DownloadMessage::Done(result));
+        });
+        self.events = Some(events);
+        self.base_mut().set_process(true);
+        GString::new()
+    }
+
+    #[func]
+    fn is_running(&self) -> bool {
+        self.events.is_some()
+    }
+}
+
+#[godot_api]
+impl INode for RosterLockDownload {
+    fn process(&mut self, _delta: f64) {
+        let Some(events) = &self.events else {
+            return;
+        };
+        // (signal, argument, is a progress tick)
+        let mut signals: Vec<(&str, Variant, bool)> = Vec::new();
+        let mut done = false;
+        loop {
+            match events.try_recv() {
+                Ok(DownloadMessage::Progress(update)) => {
+                    // Keep only the newest of a run of progress ticks.
+                    let tick = update["type"] == "download-progress";
+                    if tick && signals.last().is_some_and(|(_, _, last_tick)| *last_tick) {
+                        signals.pop();
+                    }
+                    signals.push(("progress", json_to_variant(&update), tick));
+                }
+                Ok(DownloadMessage::Done(Ok(result))) => {
+                    signals.push(("completed", json_to_variant(&result), false));
+                    done = true;
+                    break;
+                }
+                Ok(DownloadMessage::Done(Err(reason))) => {
+                    signals.push(("failed", GString::from(reason.as_str()).to_variant(), false));
+                    done = true;
+                    break;
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    signals.push(("failed", GString::from("the download stopped").to_variant(), false));
+                    done = true;
+                    break;
+                }
+            }
+        }
+        if done {
+            self.events = None;
+            self.base_mut().set_process(false);
+        }
+        for (signal, arg, _) in signals {
+            self.base_mut().emit_signal(signal, &[arg]);
+        }
     }
 }

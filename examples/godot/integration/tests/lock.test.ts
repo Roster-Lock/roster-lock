@@ -11,9 +11,9 @@ describe("roster-lock.json", () => {
     expect(committed).toEqual(JSON.parse(JSON.stringify(await buildLock(downloadUrl))));
   });
 
-  it("carries each character's portrait, small enough for humanInfo.image", () => {
+  it("carries every piece's picture, small enough for humanInfo.image", () => {
     const committed = JSON.parse(readFileSync(LOCK_FILE, "utf8"));
-    for (const piece of committed.rosters.character) {
+    for (const piece of [...committed.rosters.character, ...committed.rosters.stage]) {
       expect(piece.humanInfo.image).toMatch(/^data:image\/png;base64,/);
       expect(piece.humanInfo.image.length).toBeLessThanOrEqual(64 * 1024);
     }

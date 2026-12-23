@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGameSession } from "../../context/GameSessionContext";
+import { MatchAgentUrlFields } from "../../components/MatchAgentUrlFields";
 
 export function SettingsScreen() {
   const navigate = useNavigate();
@@ -26,8 +27,7 @@ export function SettingsScreen() {
       </p>
 
       <form onSubmit={handleSubmit}>
-        <label htmlFor="url">Match Agent URL</label>
-        <input id="url" type="text" value={url} onChange={(e) => setUrl(e.target.value)} required />
+        <MatchAgentUrlFields url={url} onChange={setUrl} />
 
         <label htmlFor="authCode">Auth Code</label>
         <div className="input-with-toggle">

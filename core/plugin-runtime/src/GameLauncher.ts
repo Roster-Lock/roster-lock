@@ -24,6 +24,9 @@ export type AvailableGameLauncher = {
   // Whether it runs on this machine (match-agent's own host) - canSupport's
   // answer. The machines it runs on at all are publicInfo.supportedPlatforms.
   support: SupportCheck,
+  // Whether the plugin can download its own game executable (getBinary), so
+  // match-agent can keep it current instead of the player picking a folder.
+  downloadable: boolean,
   engineSha: AnyGameLauncherPlugin["engineSha"],
   // Room-shared - this is the half that gets submitted to a Room Match Maker's
   // games registry.
@@ -186,6 +189,7 @@ export class GameLauncher implements IGameLauncher {
       publicInfo: module.publicInfo,
       supportedConnectionModes: module.supportedConnectionModes,
       support: await hostSupport(module),
+      downloadable: typeof module.getBinary === "function",
       engineSha: module.engineSha,
       gameConfigSchema: module.gameConfigSchema,
       localConfigSchema: module.localConfigSchema,

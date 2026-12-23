@@ -4,14 +4,17 @@ import os from "node:os";
 import path from "node:path";
 import { importPluginPackage, PluginPackageType } from "./package";
 import { importPluginModule, clearPluginModuleCache } from "./module";
-import { PluginType, PluginTypeMap, validatePluginType } from "./plugin-types";
+import { PluginType, PluginTypeMap, validatePluginType, PLUGIN_TYPES } from "./plugin-types";
 import { fetchOfficialManifest, diffAgainstOfficial, OfficialManifest } from "./official-manifest";
 import { comparePluginsToManifest, PluginMismatch } from "./pinned-manifest";
+import { LocalPluginPackage } from "./local-packages";
+import { z, ZodType } from "zod";
 
 export { DEFAULT_PLUGIN_DIR, DEFAULT_REPO_URL, OFFICIAL_RAW_REPO_URL, manifestUrlFromRepo } from "./constants";
 export * from "./plugin-types";
 export * from "./official-manifest";
 export * from "./pinned-manifest";
+export * from "./local-packages";
 export { clearPluginModuleCache } from "./module";
 
 export type PluginEntry = {
@@ -25,6 +28,15 @@ type PluginManifest = {
   plugins: PluginEntry[];
 };
 
+const PLUGIN_MANIFEST_SCHEMA: ZodType<PluginManifest> = z.object({
+  plugins: z.array(z.object({
+    package: z.string(),
+    version: z.string(),
+    type: z.enum(Array.from(PLUGIN_TYPES) as Array<PluginType>),
+    priority: z.number(),
+  }))
+})
+
 export function getInstalledPlugins(pluginDir: string): Array<PluginEntry> {
   return readManifest(pluginDir).plugins;
 }
@@ -34,7 +46,12 @@ const manifestPath = (pluginDir: string) => path.join(pluginDir, "plugins.json")
 function readManifest(pluginDir: string): PluginManifest {
   const p = manifestPath(pluginDir);
   if (!existsSync(p)) return { plugins: [] };
-  return JSON.parse(readFileSync(p, "utf-8")) as PluginManifest;
+  const manifest = JSON.parse(readFileSync(p, "utf-8"));
+  const casted = PLUGIN_MANIFEST_SCHEMA.safeParse(manifest)
+  if(!casted.success){
+    throw new Error("Manifest is not structured properly")
+  }
+  return casted.data;
 }
 
 function writeManifest(pluginDir: string, manifest: PluginManifest): void {
@@ -97,30 +114,50 @@ function normalizePackagePath(packagePath: string): string {
 export async function installPlugin(
   pluginDir: string, packagePath: string
 ): Promise<void> {
-  packagePath = normalizePackagePath(packagePath);
-  const packageName = resolvePackageName(packagePath);
+  await installPlugins(pluginDir, [packagePath]);
+}
+
+// One reify for every package rather than one per package: arborist already
+// fetches and extracts a single reify's packages in parallel, while separate
+// reifies on the same pluginDir can't run at once (each rewrites its
+// package.json, lockfile and node_modules). Every package that installs and
+// validates is recorded in plugins.json; the first failure is thrown after.
+export async function installPlugins(
+  pluginDir: string, packagePaths: Array<string>
+): Promise<void> {
+  if(packagePaths.length === 0) return;
+  const normalized = packagePaths.map(normalizePackagePath);
+  const packageNames = normalized.map(resolvePackageName);
 
   const arborist = await newArborist(pluginDir);
-  await arborist.reify({ add: [packagePath] });
+  await arborist.reify({ add: normalized });
 
-  const installedPkgJson = await importPluginPackage(pluginDir, packageName);
-  const version = installedPkgJson.version;
-  const type = installedPkgJson["roster-lock"].pluginType;
-
-  const pluginModule = await importPluginModule(pluginDir, packageName, installedPkgJson);
-
-  validatePluginShape(
-    pluginModule, type, packageName
-  );
+  const results = await Promise.allSettled(packageNames.map(async (packageName) => {
+    const installedPkgJson = await importPluginPackage(pluginDir, packageName);
+    const type = installedPkgJson["roster-lock"].pluginType;
+    const pluginModule = await importPluginModule(pluginDir, packageName, installedPkgJson);
+    validatePluginShape(pluginModule, type, packageName);
+    return {
+      package: packageName, version: installedPkgJson.version, type,
+      priority: installedPkgJson["roster-lock"].priority || 0,
+    };
+  }));
 
   const manifest = readManifest(pluginDir);
-  const existing = manifest.plugins.findIndex((p) => p.package === packageName);
-  if (existing >= 0) {
-    manifest.plugins[existing] = { ...manifest.plugins[existing], version, type };
-  } else {
-    manifest.plugins.push({ package: packageName, version, type, priority: installedPkgJson["roster-lock"].priority || 0 });
+  for(const result of results){
+    if(result.status !== "fulfilled") continue;
+    const { package: packageName, version, type, priority } = result.value;
+    const existing = manifest.plugins.findIndex((p) => p.package === packageName);
+    if (existing >= 0) {
+      manifest.plugins[existing] = { ...manifest.plugins[existing], version, type };
+    } else {
+      manifest.plugins.push({ package: packageName, version, type, priority });
+    }
   }
   writeManifest(pluginDir, manifest);
+
+  const failure = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if(failure) throw failure.reason;
 }
 
 export async function updatePlugin(
@@ -215,35 +252,93 @@ export function getPluginModulesOfType<T extends PluginType>(
   }));
 }
 
+// Whether pluginDir already has `packageName` installed from `local.folder`
+// at its current version - so local-mode sync doesn't re-link every start.
+function isInstalledFromFolder(
+  pluginDir: string, packageName: string, local: LocalPluginPackage, installed: Array<PluginEntry>,
+): boolean {
+  if(installed.find((p) => p.package === packageName)?.version !== local.version) return false;
+  const pkgJsonPath = path.join(pluginDir, "package.json");
+  if(!existsSync(pkgJsonPath)) return false;
+  const specifier = (JSON.parse(readFileSync(pkgJsonPath, "utf-8")) as {
+    dependencies?: Record<string, string>,
+  }).dependencies?.[packageName];
+  if(!specifier?.startsWith("file:")) return false;
+  return path.resolve(pluginDir, specifier.slice(5)) === path.resolve(local.folder);
+}
+
 // Shared by the `plugin sync` CLI command and match-agent's `mount-usb`, so
 // there's one place that decides what "in sync with the official manifest"
 // means to actually install/update/re-prioritize.
-export async function syncPluginsToOfficialManifest(pluginDir: string, manifestUrl: string): Promise<{
+//
+// `localPackages` (see findLocalPluginPackages) is for testing a checkout
+// without publishing: every official plugin found there is installed from
+// its folder (a symlink, so rebuilding it is enough) whatever version it's
+// at, instead of from npm. Plugins not found there still come from npm.
+export async function syncPluginsToOfficialManifest(
+  pluginDir: string,
+  manifestUrl: string,
+  { debug = false, localPackages }: { debug?: boolean, localPackages?: Map<string, LocalPluginPackage> } = {},
+): Promise<{
   installed: Array<{ package: string, version: string }>,
   priorityChanges: Array<{ package: string, priority: number }>,
 }> {
-  const official = await fetchOfficialManifest(manifestUrl);
-  const installed = getInstalledPlugins(pluginDir);
-  const diff = diffAgainstOfficial(installed, official);
+  const log = debug ? (msg: string) => console.log(`[plugin-sync] ${msg}`) : () => {};
+  const started = Date.now();
 
-  const toInstall = [
-    ...diff.missing,
-    ...diff.outdated.map((o) => ({ package: o.package, version: o.officialVersion })),
-  ];
-  for(const p of toInstall){
-    await installPlugin(pluginDir, `${p.package}@${p.version}`);
+  log(`Fetching official manifest from ${manifestUrl}`);
+  const official = await fetchOfficialManifest(manifestUrl);
+  log(`Official manifest lists ${Object.keys(official.plugins).length} plugin(s)`);
+
+  const installed = getInstalledPlugins(pluginDir);
+  log(`${installed.length} plugin(s) installed in ${pluginDir}`);
+
+  const diff = diffAgainstOfficial(installed, official);
+  log(`Diff: ${diff.missing.length} missing`);
+  log(`Diff: ${diff.outdated.length} outdated`);
+  log(`Diff: ${diff.priorityMismatch.length} priority mismatch(es)`);
+
+  const fromNpm = new Set([...diff.missing.map((p) => p.package), ...diff.outdated.map((o) => o.package)]);
+  const toInstall: Array<{ package: string, version: string, spec: string }> = [];
+  for(const [packageName, officialEntry] of Object.entries(official.plugins)){
+    const local = localPackages?.get(packageName);
+    if(local){
+      if(local.version !== officialEntry.version){
+        console.warn(
+          `[plugin-sync] ${packageName}: using local ${local.version} (manifest lists ${officialEntry.version})`
+        );
+      }
+      if(isInstalledFromFolder(pluginDir, packageName, local, installed)){
+        log(`${packageName} already installed from ${local.folder}`);
+        continue;
+      }
+      toInstall.push({ package: packageName, version: local.version, spec: local.folder });
+    } else if(fromNpm.has(packageName)){
+      if(localPackages) log(`${packageName} not found locally, installing from npm`);
+      toInstall.push({
+        package: packageName, version: officialEntry.version, spec: `${packageName}@${officialEntry.version}`,
+      });
+    }
   }
-  if(toInstall.length) clearPluginModuleCache(pluginDir);
+  if(toInstall.length){
+    log(`Installing ${toInstall.length} plugin(s): ${toInstall.map((p) => p.spec).join(", ")}...`);
+    const installStarted = Date.now();
+    await installPlugins(pluginDir, toInstall.map((p) => p.spec));
+    log(`Installed ${toInstall.length} plugin(s) (${Date.now() - installStarted}ms)`);
+    clearPluginModuleCache(pluginDir);
+  }
 
   const priorityChanges: Array<{ package: string, priority: number }> = [];
   for(const [packageName, p] of Object.entries(official.plugins)){
     if(typeof p.priority === "number"){
+      log(`Setting priority of ${packageName} to ${p.priority}`);
       await setPluginPriority(pluginDir, packageName, p.priority);
       priorityChanges.push({ package: packageName, priority: p.priority });
     }
   }
 
-  return { installed: toInstall, priorityChanges };
+  log(`Done in ${Date.now() - started}ms`);
+  return { installed: toInstall.map((p) => ({ package: p.package, version: p.version })), priorityChanges };
 }
 
 export function getPluginFullOfType<T extends PluginType>(

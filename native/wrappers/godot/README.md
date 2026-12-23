@@ -1,12 +1,14 @@
 # Roster Lock for Godot 4
 
 A GDExtension (Rust, [gdext](https://github.com/godot-rust/gdext)) over the
-`roster-lock` crate. Two classes:
+`roster-lock` crate. Three classes:
 
 - **`RosterLockPieces`** (RefCounted): a pieces folder. Several running copies
   of the game may share one.
 - **`RosterLockRoom`** (Node): runs one room on a background thread and emits
   its events as signals on the main thread.
+- **`RosterLockDownload`** (Node): downloads one piece outside a room, the
+  same way - so a player can fetch a piece from the select screen.
 
 ```gdscript
 var pieces := RosterLockPieces.new()
@@ -41,7 +43,25 @@ if pieces.is_downloaded(lock, "character", "red"):
 		var path: String = where.folder.path_join(file)
 ```
 
-- `open` and `start` return `""` on success, otherwise the error. After a
+A piece that isn't here can be downloaded then, so the match doesn't wait
+for it:
+
+```gdscript
+var download := RosterLockDownload.new()
+add_child(download)
+download.progress.connect(func(update):  # {type, pieceType, pieceVersions, progress?}
+	if update.type == "download-progress": bar.value = update.progress)
+download.completed.connect(func(result): pass)  # {folder, origin, pieceVersions, ...}
+download.failed.connect(func(reason): print("download failed: ", reason))
+error = download.start(lock, "character", "red", pieces)
+```
+
+It opens its own connection to the pieces folder, so `locate` and
+`asset_files` don't wait on it, and a room that needs the same piece waits
+for it like a second game sharing the folder would. Freeing the node stops
+its signals, not the download: the piece still lands in the folder.
+
+- `open` and each `start` return `""` on success, otherwise the error. After a
   room starts, problems arrive as `failed`. Exactly one of `completed` /
   `failed` is the last signal.
 - `cancel()` (or removing the node from the tree) ends a running room; it

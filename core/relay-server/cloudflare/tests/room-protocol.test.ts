@@ -18,6 +18,20 @@ beforeEach(() => { fetchCalls = stubWebhookFetch(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("full protocol success", () => {
+  it("SKIP_PLUGIN_CHECK starts the room at user-selection, without plugin-check", async () => {
+    const testRoom = await makeTestRoom(2);
+    (testRoom.env as { SKIP_PLUGIN_CHECK?: string }).SKIP_PLUGIN_CHECK = "true";
+    const pluginChecks: Array<unknown> = [];
+    for (const user of testRoom.users) {
+      wireHonestResponder(user, { "plugin-check": (value) => { pluginChecks.push(value); return "ok"; } });
+    }
+    const allDownloads = testRoom.users.map((user) => waitForBridgeEvent(user, "all-download"));
+
+    await startTestRoom(testRoom);
+    await Promise.all(allDownloads);
+    expect(pluginChecks).toEqual([]);
+  });
+
   it("both users converge on all-download and the room is marked completed", async () => {
     const testRoom = await makeTestRoom(2);
     const [userA, userB] = testRoom.users;
@@ -68,6 +82,7 @@ describe("full protocol success", () => {
 
 describe("one client fails at each step", () => {
   const steps: Array<StepName> = [
+    "plugin-check",
     "user-selection",
     "all-selection-for-user-decryption",
     "all-decryption-for-user-final",
@@ -203,8 +218,10 @@ describe("out-of-order / stale messages", () => {
     // "user-selection" completes, giving a stable window to replay a
     // stale message without racing the rest of the protocol to completion.
     const neverRespond = () => new Promise(() => {});
+    userA.bridge.onRequest("plugin-check", () => "ok");
     userA.bridge.onRequest("user-selection", () => `commit-${userA.publicKey}`);
     userA.bridge.onRequest("all-selection-for-user-decryption", neverRespond);
+    userB.bridge.onRequest("plugin-check", () => "ok");
     userB.bridge.onRequest("user-selection", () => `commit-${userB.publicKey}`);
     userB.bridge.onRequest("all-selection-for-user-decryption", neverRespond);
 

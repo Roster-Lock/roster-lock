@@ -137,6 +137,7 @@ impl Job {
 }
 
 enum State {
+    PluginCheck,
     UserSelection,
     AllSelection,
     AllDecryption {
@@ -257,7 +258,7 @@ impl Room {
             game_controlled: setup.game_controlled,
             commit,
             commit_key_hex,
-            state: State::UserSelection,
+            state: State::PluginCheck,
             last_heard_ms: setup.now_ms,
             next_job_id: 1,
             outgoing: VecDeque::new(),
@@ -336,6 +337,7 @@ impl Room {
     fn handle_request(&mut self, id: &str, path: &str, value: &Value) {
         let result = match path {
             "ping" => Ok(json!("pong")),
+            "plugin-check" => self.plugin_check(),
             "user-selection" => self.user_selection(),
             "all-selection-for-user-decryption" => self.reveal(value),
             "all-decryption-for-user-final" => match self.decrypt_all(id, value) {
@@ -351,8 +353,20 @@ impl Room {
         self.respond(id, result);
     }
 
+    /// The room's first step (room-protocol-v1.md section 5.0). Native
+    /// clients build their runners in, so there's no plugin manifest to
+    /// compare against the room's pinned commit: always "ok".
+    fn plugin_check(&mut self) -> Result<Value, Error> {
+        if !matches!(self.state, State::PluginCheck) {
+            return Err(Error::new("Invalid State"));
+        }
+        self.set_state(State::UserSelection, Some(Phase::UserSelection));
+        Ok(json!("ok"))
+    }
+
+    /// A relay may skip plugin-check (section 5.0) and start here.
     fn user_selection(&mut self) -> Result<Value, Error> {
-        if !matches!(self.state, State::UserSelection) {
+        if !matches!(self.state, State::PluginCheck | State::UserSelection) {
             return Err(Error::new("Invalid State"));
         }
         self.set_state(

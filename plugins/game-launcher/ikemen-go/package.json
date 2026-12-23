@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-launcher-ikemen-go",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Runs Ikemen GO matches via its Quick-VS command line, driven by a roster-lock selection",
   "repository": {
     "type": "git",
@@ -48,10 +48,10 @@
     "@cfworker/json-schema": "^4.1.1",
     "@roster-lock/direct-ip-coordinator": "workspace:*",
     "@roster-lock/dl-archive-zip": "workspace:*",
+    "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*"
   },
   "devDependencies": {
-    "@roster-lock/types": "workspace:*",
     "@types/node": "^25.9.1",
     "ajv": "^8.20.0",
     "rimraf": "^6.1.3",

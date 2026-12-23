@@ -7,7 +7,10 @@ import {
   RequestSelectionRequest, RequestSelectionResponse,
   UpdateGameLauncherSettingsRequest, UpdateGameLauncherSettingsResponse,
   ValidateGameConfigRequest, ValidateGameConfigResponse,
+  EnsureLatestGameLauncherBinaryRequest, EnsureLatestGameLauncherBinaryResponse,
   InitiateRelayEvent,
+  MatchStatusEvent,
+  NavBindingsEvent, NavActionEvent, NavigateBackResponse,
 } from "@roster-lock/types";
 
 // This app is meant to run inside a host shell's <iframe> - it never talks
@@ -73,6 +76,67 @@ export async function validateGameConfig(
   return response.problems;
 }
 
+// Asks the host to bring the plugin's game up to the latest release before a
+// room is created or joined, so everyone in it starts on the same build.
+// Rejects only when there's no game at all to fall back to; a failed update
+// with an older build still installed resolves with `error` set.
+export async function ensureLatestGameLauncherBinary(pluginName: string): Promise<EnsureLatestGameLauncherBinaryResponse> {
+  return await bridge.sendRequest(
+    MATCHMAKER_BRIDGE_PATHS.ensureLatestGameLauncherBinary,
+    { pluginName } satisfies EnsureLatestGameLauncherBinaryRequest
+  );
+}
+
 export function initiateRelay(payload: InitiateRelayEvent): void {
   bridge.sendEvent(MATCHMAKER_BRIDGE_PATHS.initiateRelay, payload);
 }
+
+// The host's progress pushes for a match started by initiateRelay - including
+// "error" when the host gave up on it (e.g. the relay refused this machine).
+// Returns an unsubscribe.
+export function onMatchStatus(handler: (status: MatchStatusEvent) => void): () => void {
+  return bridge.onEvent(MATCHMAKER_BRIDGE_PATHS.matchStatus, handler);
+}
+
+// --- Keyboard/gamepad navigation (see NavBindingsEvent in matchmaker-bridge) ---
+//
+// Key presses inside this iframe never reach the host's window, so the
+// host's Back/Menu keys are forwarded to it from here. Until the host sends
+// its bindings, nothing is intercepted.
+let navBindings: NavBindingsEvent | null = null;
+bridge.onEvent(MATCHMAKER_BRIDGE_PATHS.navBindings, (next: NavBindingsEvent) => {
+  navBindings = next;
+});
+
+// Same rule as the host: a single-character binding matches either case.
+function matchesKey(key: string, binding: string): boolean {
+  if (key.length === 1 && binding.length === 1) return key.toLowerCase() === binding.toLowerCase();
+  return key === binding;
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  return target instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file"].includes(target.type);
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!navBindings || isTyping(e.target)) return;
+  let action: NavActionEvent["action"] | null = null;
+  if (matchesKey(e.key, navBindings.back)) action = "back";
+  else if (matchesKey(e.key, navBindings.menu)) action = "menu";
+  if (!action) return;
+  e.preventDefault();
+  bridge.sendEvent(MATCHMAKER_BRIDGE_PATHS.navAction, { action } satisfies NavActionEvent);
+});
+
+// The host asks before treating Back as "leave the matchmaker page" - the
+// current page answers via setBackHandler (see useBackHandler). No handler,
+// or one returning false, means this app is at its top level.
+let backHandler: (() => boolean) | null = null;
+export function setBackHandler(handler: (() => boolean) | null): void {
+  backHandler = handler;
+}
+bridge.onRequest(MATCHMAKER_BRIDGE_PATHS.navigateBack, (): NavigateBackResponse => ({
+  handled: backHandler?.() ?? false,
+}));

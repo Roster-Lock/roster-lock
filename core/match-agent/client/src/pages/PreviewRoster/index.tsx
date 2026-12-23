@@ -6,20 +6,43 @@ import { useGlobalNav } from "../../context/GlobalNavContext";
 import { readRosterLock, listAvailableGameLaunchers, AvailableGameLauncher } from "../../api/matchAgent";
 import { SelectionBoard } from "../../components/Selection";
 
-// Opens a SelectionBoard against a roster-lock config read straight off
-// this machine's disk - no matchmaker, room, or live service (and so none
-// of the Docker services/real login flow those need) involved at all.
-// Before this page existed, SelectionBoard could only ever be reached via
-// a live bridge.requestSelection round-trip (see MatchMakingPage's
-// pendingLightbox) - which made even just trying out a roster's selection
-// board, let alone a future save/load-a-preset feature, dependent on a
-// whole matchmaker setup it has nothing to do with.
+type PickedRoster = { label: string, config: RosterLockV1Config };
+
+// Same light check match-agent's /util/file-system/roster-lock route
+// makes - just enough to catch "this is some other JSON file".
+function parseRosterLock(name: string, contents: string): RosterLockV1Config {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(contents);
+  } catch (e) {
+    throw new Error(`${name} is not valid JSON: ${(e as Error).message}`);
+  }
+  if (typeof parsed !== "object" || parsed === null || !("engine" in parsed) || !("rosters" in parsed)) {
+    throw new Error(`${name} doesn't look like a roster-lock config (missing engine/rosters)`);
+  }
+  return parsed as RosterLockV1Config;
+}
+
+// Opens a SelectionBoard against a roster-lock config - no matchmaker,
+// room, or live service (and so none of the Docker services/real login
+// flow those need) involved at all. Before this page existed,
+// SelectionBoard could only ever be reached via a live
+// bridge.requestSelection round-trip (see MatchMakingPage's
+// pendingLightbox).
+//
+// Two ways to pick one, on purpose:
+// - "Browse roster-lock folder" - the on-screen dialog, gamepad-reachable,
+//   but limited to match-agent's configured rosterLockFolder. The
+//   match-agent API is reachable by any game implementing roster lock, so
+//   it never reads files outside that folder.
+// - A plain file input - any file on the machine, but granted by the
+//   browser one file at a time, never through match-agent's API.
 export function PreviewRosterPage() {
   const { settings } = useMatchAgent();
   const { playerSlots } = useJoinSettings();
   const { pickFile } = useGlobalNav();
 
-  const [path, setPath] = useState("");
+  const [picked, setPicked] = useState<PickedRoster | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,26 +61,30 @@ export function PreviewRosterPage() {
       .catch((e) => setError(e.message));
   }, [settings]);
 
-  const browse = async () => {
-    setError(null);
-    const picked = await pickFile({
-      startPath: path || undefined, extension: ".roster-lock.json", extensionLabel: "roster-lock files",
-    });
-    if (picked) setPath(picked);
-  };
-
-  const load = async () => {
+  const pickWith = async (load: () => Promise<PickedRoster | null>) => {
     setBusy(true);
     setError(null);
-    setResult(null);
     try {
-      setRosterConfig(await readRosterLock(settings.url, settings.authCode, path));
+      const next = await load();
+      if (next) setPicked(next);
     } catch (e) {
+      setPicked(null);
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+
+  const browseRosterLockFolder = () => pickWith(async () => {
+    const name = await pickFile();
+    if (!name) return null;
+    return { label: name, config: await readRosterLock(settings.url, settings.authCode, name) };
+  });
+
+  const pickFromDisk = (file: File | undefined) => pickWith(async () => {
+    if (!file) return null;
+    return { label: file.name, config: parseRosterLock(file.name, await file.text()) };
+  });
 
   if (rosterConfig && pluginName) {
     if (result) {
@@ -90,18 +117,19 @@ export function PreviewRosterPage() {
     <div className="page">
       <h1>Preview Roster</h1>
       <p>
-        Load a roster-lock config straight off this machine's disk and try out its selection board - no
-        matchmaker, room, or live service needed.
+        Pick a roster-lock config and try out its selection board - no matchmaker, room, or live service needed.
       </p>
-      <div style={{ display: "flex", flexDirection: "row", gap: "0.5rem" }}>
+      <button type="button" disabled={busy} onClick={browseRosterLockFolder}>Browse roster-lock folder...</button>
+      <label>
+        Or open any file on this computer
         <input
-          style={{ flexGrow: 1 }}
-          placeholder="Path to a .roster-lock.json file"
-          value={path}
-          onChange={(e) => setPath(e.target.value)}
+          type="file"
+          accept=".json,application/json"
+          disabled={busy}
+          onChange={(e) => { pickFromDisk(e.target.files?.[0]); e.target.value = ""; }}
         />
-        <button type="button" disabled={busy} onClick={browse}>Browse...</button>
-      </div>
+      </label>
+      {picked && <p className="preview-roster-picked">Selected: {picked.label}</p>}
       <label>
         Game launcher
         <select value={pluginName} onChange={(e) => setPluginName(e.target.value)}>
@@ -111,7 +139,13 @@ export function PreviewRosterPage() {
           ))}
         </select>
       </label>
-      <button type="button" disabled={busy || !path || !pluginName} onClick={load}>Load</button>
+      <button
+        type="button"
+        disabled={busy || !picked || !pluginName}
+        onClick={() => { setResult(null); setRosterConfig(picked!.config); }}
+      >
+        Open selection board
+      </button>
       {error && <p className="error">{error}</p>}
     </div>
   );

@@ -71,6 +71,8 @@ type MachineInfo = RoomMachine & { connected: boolean, connectedAt?: string };
 //    Reachable only via `machine-send-*` (bridge -> ws) and
 //    `machine-close-*` (controller says "close this socket now"); it
 //    forwards raw ws traffic in via `machine-receive-*`.
+const TEMP_REQUEST_TIMEOUT_MS = 5_000;
+
 export class RoomManager_MessageQueue {
   localRooms = new Map<string, LocalRoomRuntime>();
   localUsers = new Map<string, Connection>();
@@ -260,7 +262,7 @@ export class RoomManager_MessageQueue {
       publicKey: connection.publicKey,
     }));
 
-    runRoomSteps(users).then(
+    runRoomSteps(users, runtime.config.pluginManifestCommit ?? null).then(
       () => this.completeRoom(roomId),
       (error) => this.failRoom(roomId, errorMessage(error), ""),
     );
@@ -362,10 +364,20 @@ export class RoomManager_MessageQueue {
         await tmpBridge.handleMessage(message);
       } catch { /* not a response this bridge is waiting on */ }
     });
+    // No controller answers for a room that's gone (failed, completed, or
+    // never existed) - without a timeout this would wait forever, leaving e.g.
+    // a machine that connects just after another failed the room hanging
+    // until its own heartbeat gives up. Null reads as "no such room".
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await tmpBridge.sendRequest(key, data);
+      return await Promise.race([
+        tmpBridge.sendRequest(key, data),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), TEMP_REQUEST_TIMEOUT_MS); }),
+      ]);
     } finally {
+      clearTimeout(timer);
       unsubscribe();
+      tmpBridge.destroy();
     }
   }
 

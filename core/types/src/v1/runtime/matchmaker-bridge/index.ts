@@ -166,6 +166,32 @@ export type TrustedResultEvent = {
   result: GameEndedResult,
 };
 
+// Keyboard/gamepad navigation. The host shell drives navigation with a few
+// rebindable actions (Back / Menu), but key presses inside the matchmaker's
+// <iframe> never reach the host's window, and the host can't reach into a
+// cross-origin page either - so the two sides cooperate:
+//
+// navBindings - host -> guest event with the host's current keyboard keys
+// for Back and Menu (KeyboardEvent.key values), sent once the bridge is up
+// and again whenever they're rebound. The guest intercepts those keys
+// (outside text fields) and reports them with navAction instead of acting
+// on them itself. A guest that ignores this just leaves those keys inert.
+export type NavBindingsEvent = { back: string, menu: string };
+
+// navAction - guest -> host event: one of the navBindings keys was pressed
+// inside the guest. The host handles it exactly as if pressed on its own
+// window (Back goes through navigateBack below, so it can come right back).
+export type NavActionEvent = { action: "back" | "menu" };
+
+// navigateBack() - host -> guest request, made whenever the player presses
+// Back (keyboard or gamepad, in either window) with nothing of the host's
+// own open. The guest gets the first chance to handle it - step back from a
+// sub-page, leave the room it's in - and answers handled: true if it did.
+// handled: false (or an error, e.g. a guest without this handler) means the
+// guest is at its top level and the host leaves the matchmaker page instead.
+export type NavigateBackRequest = {};
+export type NavigateBackResponse = { handled: boolean };
+
 // Bridge message/event path names, so both sides reference the same literal
 // strings instead of hand-typing them.
 export const MATCHMAKER_BRIDGE_PATHS = {
@@ -182,4 +208,7 @@ export const MATCHMAKER_BRIDGE_PATHS = {
   matchStatus: "matchStatus",
   trustedResult: "trustedResult",
   ready: "ready",
+  navBindings: "navBindings",
+  navAction: "navAction",
+  navigateBack: "navigateBack",
 } as const;

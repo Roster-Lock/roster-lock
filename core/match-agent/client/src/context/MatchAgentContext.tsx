@@ -11,15 +11,25 @@ const DEFAULT_SETTINGS: MatchAgentSettings = {
   authCode: "",
 };
 
+function getDefaultFromUrl(): MatchAgentSettings {
+  const search = new URLSearchParams(window.location.search);
+  return {
+    url: window.location.origin,
+    authCode: search.get("auth-code") || ""
+  };
+
+}
+
 const STORAGE_KEY = "match-agent-client:match-agent";
 
 function loadSettings(): MatchAgentSettings {
+  const defaultSettings = getDefaultFromUrl();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (!raw) return defaultSettings;
+    return { ...defaultSettings, ...JSON.parse(raw) };
   } catch {
-    return DEFAULT_SETTINGS;
+    return defaultSettings;
   }
 }
 

@@ -33,6 +33,9 @@ export class CommitReveal<T> {
 
     this.onPhaseUpdate.emit("commit");
     const commitPromise = this.commitHandler.waitForAllFinished();
+    // Not awaited until our own value is ready. If destroy() runs first (a
+    // player left mid-turn), the rejection is expected, not unhandled.
+    commitPromise.catch(()=>{});
     const ownValue = await this.retrieveValue();
     const encryptedOwnValue = await encryptJSON(ownValue);
     this.commitHandler.sendValue(encryptedOwnValue.encrypted);

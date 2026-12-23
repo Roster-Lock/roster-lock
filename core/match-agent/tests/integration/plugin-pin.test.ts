@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { createServer, Server } from "node:http";
 import { AddressInfo } from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SIGNATURE_ASYMMETRIC } from "@roster-lock/utils";
@@ -12,6 +12,7 @@ import {
 } from "@roster-lock/relay-conformance";
 import { exchangeAndDownloadSelections } from "../../src/handle-room/version-1/room-handler-bridge/exchange-and-download-selections";
 import { PluginPinOptions } from "../../src/handle-room/version-1/plugin-pin";
+import { ProgressListeners } from "../../src/handle-room/version-1/room-handler-bridge/steps";
 import { FakeFolderDB } from "./helpers/fakeFolderDB";
 import { FakePluginManager } from "./helpers/fakePluginRuntime";
 import { createSingleHostHarness } from "./helpers/relayHarness";
@@ -148,28 +149,83 @@ describe("a room on a relay that pins plugins", () => {
     return createRoom(baseUrl, matchmaker, machines);
   }
 
-  async function joinRoom(roomId: string, machine: MachineDef){
+  async function joinRoom(
+    roomId: string, machine: MachineDef, machinePluginDir = pluginDir, listeners: ProgressListeners = {},
+    pin: PluginPinOptions = pluginPin(),
+  ){
     const timestamp = Date.now();
     const signature = await SIGNATURE_ASYMMETRIC.createSignature(machine.keys.privateSigningKey, {
       service: "room-ws", roomId, publicKey: machine.keys.publicVerificationKey, timestamp,
     });
     const pluginManager = new FakePluginManager();
-    Object.defineProperty(pluginManager, "pluginDir", { value: pluginDir });
+    Object.defineProperty(pluginManager, "pluginDir", { value: machinePluginDir });
     return exchangeAndDownloadSelections(new FakeFolderDB(), pluginManager as any, {
       relay: { url: baseUrl, roomId },
       machine: { timestamp, publicKey: machine.keys.publicVerificationKey, signature },
       rosterConfig: EMPTY_LOCK_CONFIG,
       playerSelections: { 0: {} },
-    }, {}, undefined, pluginPin());
+    }, listeners, undefined, pin);
   }
 
-  it("installs the room's pinned versions before connecting, then runs the room", async () => {
+  // What `listen`'s startup sync would have left behind.
+  async function installedPlugins(dir: string, versions: Record<string, string>){
+    await writeFile(join(dir, "plugins.json"), JSON.stringify({
+      plugins: Object.entries(versions).map(([name, version]) => ({ package: name, version, type: "dl-protocol", priority: 0 })),
+    }));
+  }
+  const PINNED_VERSIONS = { "@roster-lock/untrusted-lua": "1.1.0", "@roster-lock/dl-protocol-http": "1.0.0" };
+
+  it("runs the room when the installed plugins match the room's pin, installing nothing", async () => {
     await startRelay(PINNED);
+    await installedPlugins(pluginDir, PINNED_VERSIONS);
     const machines = [await generateMachineDef("pin-a", "A"), await generateMachineDef("pin-b", "B")];
     const roomId = await newRoom(machines);
     const results = await Promise.all(machines.map((machine) => joinRoom(roomId, machine)));
     for(const result of results) expect(result.finalSelection).toEqual({});
-    expect(installs).toEqual(expect.arrayContaining(["@roster-lock/untrusted-lua@1.1.0", "@roster-lock/dl-protocol-http@1.0.0"]));
+    expect(installs).toEqual([]);
+    await harness.stop();
+  }, 60_000);
+
+  it("fails the room for everyone when one machine's plugins are out of date, without installing", async () => {
+    await startRelay(PINNED);
+    await installedPlugins(pluginDir, PINNED_VERSIONS);
+    const staleDir = await mkdtemp(join(tmpdir(), "plugin-pin-stale-"));
+    try {
+      await installedPlugins(staleDir, { "@roster-lock/untrusted-lua": "1.0.9" });
+      const [upToDate, stale] = [await generateMachineDef("old-a", "A"), await generateMachineDef("old-b", "B")];
+      const roomId = await newRoom([upToDate, stale]);
+      const reported: Array<unknown> = [];
+      const [upToDateResult, staleResult] = await Promise.allSettled([
+        joinRoom(roomId, upToDate),
+        joinRoom(roomId, stale, staleDir, { onPluginsOutOfDate: (m) => reported.push(m) }),
+      ]);
+
+      // Both machines are told the room failed, with the stale machine's reason.
+      expect(staleResult.status).toBe("rejected");
+      expect(reported).toEqual([[
+        { package: "@roster-lock/untrusted-lua", installedVersion: "1.0.9", pinnedVersion: "1.1.0" },
+        { package: "@roster-lock/dl-protocol-http", installedVersion: null, pinnedVersion: "1.0.0" },
+      ]]);
+      // The relay was told why, so the other machine sees the real reason.
+      expect(upToDateResult.status).toBe("rejected");
+      expect(String((upToDateResult as PromiseRejectedResult).reason?.message ?? (upToDateResult as PromiseRejectedResult).reason))
+        .toMatch(/Plugins out of date/);
+      expect(installs).toEqual([]);
+    } finally {
+      await rm(staleDir, { recursive: true, force: true });
+      await harness.stop();
+    }
+  }, 60_000);
+
+  it("skips the check when skipRoomCheck is set (ROSTER_LOCK_SKIP_ROOM_PLUGIN_CHECK), running the room on mismatched plugins", async () => {
+    await startRelay(PINNED);
+    await installedPlugins(pluginDir, { "@roster-lock/untrusted-lua": "9.9.9" });
+    const machines = [await generateMachineDef("skip-a", "A"), await generateMachineDef("skip-b", "B")];
+    const roomId = await newRoom(machines);
+    const skipPin = { ...pluginPin(), skipRoomCheck: true };
+    const results = await Promise.all(machines.map((machine) => joinRoom(roomId, machine, pluginDir, {}, skipPin)));
+    for(const result of results) expect(result.finalSelection).toEqual({});
+    expect(installs).toEqual([]);
     await harness.stop();
   }, 60_000);
 
@@ -180,7 +236,9 @@ describe("a room on a relay that pins plugins", () => {
     const results = await Promise.allSettled(machines.map((machine) => joinRoom(roomId, machine)));
     for(const result of results){
       expect(result.status).toBe("rejected");
-      expect(String((result as PromiseRejectedResult).reason?.message)).toMatch(/has been revoked/);
+      // The room fails with the machine's error response, relayed to both.
+      const reason = (result as PromiseRejectedResult).reason;
+      expect(String(reason?.message ?? reason)).toMatch(/has been revoked/);
     }
     expect(installs).toEqual([]);
   }, 60_000);

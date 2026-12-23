@@ -12,7 +12,7 @@ describe("room download-progress forwarding", () => {
     const bridge = new MessageBridge(() => {});
     const room = bindStepsToBridge({
       bridge,
-      // Never reached: the room doesn't get past user-selection here.
+      // Never reached: the room doesn't get past plugin-check here.
       fileDB: undefined as never,
       pluginRuntime: undefined as never,
       machines: [{ publicKey: "pk-a", playerCount: 1 }, { publicKey: "pk-b", playerCount: 1 }],

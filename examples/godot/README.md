@@ -5,12 +5,16 @@ A small 3D fighting game built on Roster Lock's Godot extension
 Roster Lock game needs, running locally.
 
 - **Select:** a page for fighters, then one for stages - each a scrolling grid
-  of cards, so a lock can hold any number of them. 7 fighters (one model, seven skins - glass, shadow, tide, ember,
+  of cards, so a lock can hold any number of them, beside the picked piece's
+  picture and summary (both pages share `scripts/screens/piece_select.gd`). 7 fighters (one model, seven skins - glass, shadow, tide, ember,
   spark, frost, chrome), each with HP, speed, three attacks and three sounds;
-  3 stages (training grounds, city street, forest). Pieces already on this
-  machine are marked, and picking a downloaded fighter plays its select sound.
-  Each fighter's portrait (`profile.png`) is also embedded in the lock as
-  `humanInfo.image`, so the select screen shows it before anything downloads.
+  3 stages (training grounds, city street, forest), each with a description
+  and a select sound. Pieces already on this machine are marked, and picking
+  a downloaded piece plays its select sound; one that isn't here yet has a
+  Download button (`RosterLockDownload`), so the match doesn't wait for it. Each fighter's portrait
+  (`profile.png`) and each stage's preview (`preview.png`) is also embedded
+  in the lock as `humanInfo.image`, so the select screen shows it before
+  anything downloads.
 - **Match:** the matchmaker pairs the first two players waiting.
 - **Prepare:** the Roster Lock room runs (selections committed, revealed,
   validated, the stage drawn from both players' picks), every machine
@@ -42,7 +46,13 @@ godot --path game                   # once per player - two windows on one machi
 ```
 
 Two copies on one machine share `user://pieces` - the pieces folder is safe
-to share: one downloads a piece, the other waits for it. Command-line options
+to share: one downloads a piece, the other waits for it.
+
+To keep downloads in the repo where you can see them, run the game with
+`pnpm play` from `integration/` instead: its pieces folder is
+`local-pieces/NAME` (git-ignored). `pnpm play a` and `pnpm play b` are two
+machines with separate downloads; `--fresh` empties the folder first, and
+other options go to the game (`pnpm play a --name=Alice`). Command-line options
 (after `--`) are listed in [`game/scripts/game.gd`](game/scripts/game.gd).
 
 ## Layout

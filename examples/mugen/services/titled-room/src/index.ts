@@ -225,6 +225,9 @@ app.get("/room/listen", async (c) => {
   targetUrl.pathname = "/ws";
   targetUrl.searchParams.set("userId", user.id);
   targetUrl.searchParams.set("identifier", user.identifier);
+  // The account's current key - the room refreshes the participant's copy
+  // from it on ready-up (see RoomSession's I_AM_READY).
+  if (user.publicKey) targetUrl.searchParams.set("publicKey", user.publicKey);
 
   return stub.fetch(new Request(targetUrl.toString(), c.req.raw as any) as any) as any;
 });

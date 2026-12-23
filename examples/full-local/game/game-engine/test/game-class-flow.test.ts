@@ -21,14 +21,21 @@ const CHARACTER_SPECS: Array<CharacterSpec> = [
 ];
 const CHARACTER_MOVES = characterIdsBySpec(CHARACTER_SPECS);
 
-function createLocalMesh(userIds: Array<string>): Record<string, Room> {
+type TestRoom = Room & {
+  onUserLeave: ISimpleEventEmitter<[string]>,
+  onRoomInvalid: ISimpleEventEmitter<[string]>,
+};
+
+function createLocalMesh(userIds: Array<string>): Record<string, TestRoom> {
   const emitters: Record<string, ISimpleEventEmitter<[string, string, any]>> = {};
   for(const userId of userIds) emitters[userId] = createSimpleEmitter();
-  const rooms: Record<string, Room> = {};
+  const rooms: Record<string, TestRoom> = {};
   for(const userId of userIds){
     rooms[userId] = {
       userIds,
       onAction: emitters[userId]!,
+      onUserLeave: createSimpleEmitter(),
+      onRoomInvalid: createSimpleEmitter(),
       broadcastAction(actionType, body){
         for(const otherId of userIds) emitters[otherId]!.emit(userId, actionType, body);
       },
@@ -86,5 +93,93 @@ describe("Game class end-to-end over a simulated two-player room", () => {
     ).toEqual(
       Object.fromEntries(Object.entries(gameP2.gameState.characters).map(([id, c]) => [id, c.hp]))
     );
+  });
+
+  async function createPair(
+    p1Moves: (game: Game) => Promise<Array<Omit<MoveDescription, "player">>>,
+    p2Moves: (game: Game) => Promise<Array<Omit<MoveDescription, "player">>>,
+  ){
+    const rooms = createLocalMesh(["p1", "p2"]);
+    const selectionResult = buildSelectionResult(CHARACTER_SPECS, "beach");
+    let gameP1: Game;
+    let gameP2: Game;
+    [gameP1, gameP2] = await Promise.all([
+      Game.create(rooms.p1!, selectionResult, () => p1Moves(gameP1), fixturePieceFiles),
+      Game.create(rooms.p2!, selectionResult, () => p2Moves(gameP2), fixturePieceFiles),
+    ]);
+    return { rooms, gameP1, gameP2 };
+  }
+
+  it("makes the remaining player the winner when the other leaves on purpose", async () => {
+    // p2 never submits a move, so the turn is stuck waiting on them when they leave.
+    const { gameP1, gameP2 } = await createPair(
+      (game) => buildMovesForTurn(game, "p1"),
+      () => new Promise(() => {}),
+    );
+    const ends: Array<{ winners: Array<string>, reason: string }> = [];
+    gameP1.onStateUpdate((name, payload) => {
+      if(name === "gameEnd") ends.push({ winners: payload.winners, reason: payload.reason });
+    });
+
+    const loops = Promise.all([gameP1.gameLoop(), gameP2.gameLoop()]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    gameP2.leave("p2");
+
+    const [winnersP1, winnersP2] = await loops;
+    expect(winnersP1).toEqual(["p1"]);
+    expect(winnersP2).toEqual(["p1"]);
+    expect(gameP1.leftPlayers).toEqual(["p2"]);
+    expect(gameP1.gameEndReason).toEqual("players-left");
+    expect(ends).toEqual([{ winners: ["p1"], reason: "players-left" }]);
+  });
+
+  it("makes the remaining player the winner when the room reports a disconnect", async () => {
+    const { rooms, gameP1 } = await createPair(
+      (game) => buildMovesForTurn(game, "p1"),
+      () => new Promise(() => {}),
+    );
+    const loop = gameP1.gameLoop();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    rooms.p1!.onUserLeave.emit("p2");
+
+    expect(await loop).toEqual(["p1"]);
+    expect(gameP1.gameEndReason).toEqual("players-left");
+  });
+
+  it("ignores a leave once the game is already over", async () => {
+    const { rooms, gameP1, gameP2 } = await createPair(
+      (game) => buildMovesForTurn(game, "p1"),
+      (game) => buildMovesForTurn(game, "p2"),
+    );
+    const [winners] = await Promise.all([gameP1.gameLoop(), gameP2.gameLoop()]);
+    rooms.p1!.onUserLeave.emit("p2");
+
+    expect(gameP1.gameState.winners).toEqual(winners);
+    expect(gameP1.gameEndReason).toEqual("knockout");
+    expect(gameP1.leftPlayers).toEqual([]);
+  });
+
+  it("throws from the game loop when the room reports itself invalid", async () => {
+    const { rooms, gameP1 } = await createPair(
+      (game) => buildMovesForTurn(game, "p1"),
+      () => new Promise(() => {}),
+    );
+    const loop = gameP1.gameLoop();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    rooms.p1!.onRoomInvalid.emit("relay lost");
+
+    await expect(loop).rejects.toThrow("Room invalid: relay lost");
+    expect(gameP1.gameEndReason).toBeNull();
+  });
+
+  it("fails Game.create when the room goes invalid during seed setup", async () => {
+    const rooms = createLocalMesh(["p1", "p2"]);
+    const selectionResult = buildSelectionResult(CHARACTER_SPECS, "beach");
+    // p2 never creates a Game, so p1's seed handshake waits on them.
+    const created = Game.create(rooms.p1!, selectionResult, () => new Promise(() => {}), fixturePieceFiles);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    rooms.p1!.onRoomInvalid.emit("relay lost");
+
+    await expect(created).rejects.toThrow("Room invalid: relay lost");
   });
 });

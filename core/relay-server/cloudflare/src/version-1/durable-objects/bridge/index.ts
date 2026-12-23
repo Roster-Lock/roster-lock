@@ -3,8 +3,9 @@ import { WebSocket, CONVO_STATE_KEY } from "./utils";
 export { CONVO_STATE_KEY } from "./utils";
 
 import { recievePong } from "./ping-pong";
-import { handleSelection, handleReveal, handleFinal, handleDownload } from "./response-handlers";
+import { handlePluginCheck, handleSelection, handleReveal, handleFinal, handleDownload } from "./response-handlers";
 const RESPONSE_HANDLERS: Record<string, (room: RoomType, machine: WebSocket, value: any)=>Promise<any>> = {
+  "plugin-check": handlePluginCheck,
   "user-selection": handleSelection,
   "all-selection-for-user-decryption": handleReveal,
   "all-decryption-for-user-final": handleFinal,
@@ -15,6 +16,7 @@ const RESPONSE_HANDLERS: Record<string, (room: RoomType, machine: WebSocket, val
 import { handleDownloadProgress } from "./event-handlers";
 import { handleBridgeMessage, makeBridgeEvent, makeBridgeRequest } from "./bridge-compatability";
 import { RoomType } from "../types";
+import { RoomConfig } from "../../types";
 const EVENT_HANDLERS: Record<string, (room: RoomType, machine: WebSocket, value: any)=>Promise<any>> = {
   "download-progress": handleDownloadProgress,
 };
@@ -36,17 +38,29 @@ export function handleMessage(room: RoomType, machine: WebSocket, messageRaw: st
   return handleBridgeMessage(room, handlers, machine, messageRaw);
 }
 
+// The first step is plugin-check (docs/v2/room-protocol-v1.md section 5.0):
+// every machine confirms it runs the room's pinned plugin versions before
+// any selection happens. handlePluginCheck moves on to user-selection.
+// SKIP_PLUGIN_CHECK (dev only) starts at user-selection instead.
 export async function startRoom(room: RoomType){
-  await room.state.storage.transaction(async (txn) => {
+  const skip = skipPluginCheck(room.env.SKIP_PLUGIN_CHECK);
+  const pluginManifestCommit = await room.state.storage.transaction(async (txn) => {
     const currentState = await txn.get<string>(CONVO_STATE_KEY);
     if(currentState !== "wait-for-connections"){
       throw new Error(`Expected wait-for-connections but got ${currentState}`);
     }
-    await txn.put(CONVO_STATE_KEY, "user-selection");
+    await txn.put(CONVO_STATE_KEY, skip ? "user-selection" : "plugin-check");
+    const config = await txn.get<RoomConfig>("config");
+    return config?.pluginManifestCommit ?? null;
   });
   for(const machine of room.state.getWebSockets()){
-    makeBridgeRequest(room, machine, "user-selection", {});
+    if(skip) makeBridgeRequest(room, machine, "user-selection", {});
+    else makeBridgeRequest(room, machine, "plugin-check", { pluginManifestCommit });
   }
+}
+
+function skipPluginCheck(value: string | undefined){
+  return !!value && value !== "0" && value.toLowerCase() !== "false";
 }
 
 export async function isRoomFinished(doState: DurableObjectState){

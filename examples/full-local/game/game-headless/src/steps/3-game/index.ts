@@ -12,9 +12,10 @@ export async function runGame(
   users: Users,
   gameResult: RosterLockV1SyncDLResult,
   pieceFiles: PieceFilesConfig,
+  gameServer: URL,
 ){
   const [room] = await Promise.all([
-    prepareWebRTCRoom(relayRoomConfig, users, user),
+    prepareWebRTCRoom(relayRoomConfig, users, user, gameServer),
     loadAssetsIntoMemory(relayRoomConfig, gameResult),
   ]);
   // The signaling socket and WebRTC peers/datachannel threads keep the

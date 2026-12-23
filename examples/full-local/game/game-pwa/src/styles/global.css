@@ -38,6 +38,11 @@ h1 {
   opacity: 1;
 }
 
+.status.success {
+  color: #4ade80;
+  opacity: 1;
+}
+
 a {
   color: #8b8fff;
 }

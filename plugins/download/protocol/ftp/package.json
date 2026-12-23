@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/dl-protocol-ftp",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Handle downloading over ftp",
   "repository": {
     "type": "git",

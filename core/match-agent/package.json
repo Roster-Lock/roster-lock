@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/match-agent",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "To be used in game to ensure all peices are ready",
   "keywords": [
     "roster-lock",
@@ -31,7 +31,8 @@
     "build": "rimraf ./dist && tsc && pnpm --filter @roster-lock/match-agent-client run build",
     "prepare": "pnpm run build",
     "dev": "tsx watch src/index.ts listen --dev",
-    "start": "node dist/index.js listen"
+    "start": "node dist/index.js listen",
+    "start-temp": "tsx src/index.ts listen --temp --local-plugins ../.."
   },
   "devDependencies": {
     "@roster-lock/dl-archive-tar": "workspace:*",

@@ -28,6 +28,8 @@ export type AvailableGameLauncher = {
   // Whether it runs on this computer (the plugin's canSupport, checked by
   // match-agent), with the reason when it doesn't.
   support: { supported: true } | { supported: false, reason: string },
+  // Whether the plugin downloads its own game (match-agent keeps it current).
+  downloadable: boolean,
   engineSha: string,
   gameConfigSchema: unknown,
   localConfigSchema: unknown,
@@ -325,14 +327,12 @@ export async function setInputBindings(
   });
 }
 
-// Opens a native OS file-picker on match-agent's own host (see
-// core/match-agent/src/utils/pick-file.ts for why a browser <input> can't
-// hand back an absolute path) pre-seeded with whatever path is already
-// typed, if any. `cancelled: true` means the user closed the dialog
-// without picking anything; the picker itself may not exist on a
-// headless/remote match-agent, in which case this throws and the caller
-// should fall back to typing the path manually (which, via the on-screen
-// keyboard, is also the only option a gamepad-only player has anyway).
+// Reads+parses a roster-lock config straight off match-agent's own host
+// disk - lets pages/PreviewRoster open a SelectionBoard against a roster
+// lock directly, with no matchmaker/room (and so none of the Docker
+// services/real login flow those need) involved at all. `name` is a file
+// name directly inside the roster-lock folder (RosterLockFileSummary.name),
+// not a path.
 // Mounted outside /v1 (see src/index.ts's startServer) - these don't touch
 // the room protocol, and are bounded to match-agent's configured
 // rosterLockFolder (core/match-agent/src/util-routers/file-system/
@@ -342,47 +342,26 @@ export async function setInputBindings(
 // programmatically, which the native OS dialog this feature replaces
 // never could (it only ever returns one path, chosen through a trusted
 // OS UI - never a general filesystem-browsing capability).
-export async function pickRosterLockFile(
-  matchAgentUrl: string, authCode: string, startPath?: string
-): Promise<{ path: string } | { cancelled: true }> {
-  const res = await matchAgentFetch(matchAgentUrl, authCode, "/util/file-system/roster-lock/pick", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ startPath }),
-  });
-  return res.json();
-}
-
-// Reads+parses a roster-lock config straight off match-agent's own host
-// disk - lets pages/PreviewRoster open a SelectionBoard against a roster
-// lock directly, with no matchmaker/room (and so none of the Docker
-// services/real login flow those need) involved at all.
 export async function readRosterLock(
-  matchAgentUrl: string, authCode: string, path: string
+  matchAgentUrl: string, authCode: string, name: string
 ): Promise<RosterLockV1Config> {
   const res = await matchAgentFetch(
-    matchAgentUrl, authCode, `/util/file-system/roster-lock?path=${encodeURIComponent(path)}`
+    matchAgentUrl, authCode, `/util/file-system/roster-lock/${encodeURIComponent(name)}`
   );
   return res.json();
 }
 
-export type DirectoryEntry = { name: string, path: string, isDirectory: boolean };
-export type DirectoryListing = { path: string, parent: string | null, entries: Array<DirectoryEntry> };
+export type RosterLockFileSummary =
+  | { name: string, path: string, status: "valid", title: string, engine: { name: string, version: string } }
+  | { name: string, path: string, status: "invalid", reason: string }
+  | { name: string, path: string, status: "other" };
+export type RosterLockFolderListing = { path: string, files: Array<RosterLockFileSummary> };
 
-// Backs OnScreenFileDialog - a file picker rendered in the page itself
-// rather than a native OS dialog, so it's reachable through the same
-// Move/Select/Back scheme (GlobalNavContext) a gamepad already uses
-// everywhere else. `path` omitted defaults to match-agent's configured
-// rosterLockFolder; `extension` (e.g. ".roster-lock.json") filters which
-// files show up without hiding any folders, so navigation is never blocked.
-export async function listDirectory(
-  matchAgentUrl: string, authCode: string, path?: string, extension?: string
-): Promise<DirectoryListing> {
-  const params = new URLSearchParams();
-  if (path) params.set("path", path);
-  if (extension) params.set("extension", extension);
-  const query = params.toString();
-  const res = await matchAgentFetch(matchAgentUrl, authCode, `/util/file-system/list${query ? `?${query}` : ""}`);
+// Every file directly inside match-agent's configured rosterLockFolder,
+// each already checked (valid roster lock + its engine, invalid + why, or
+// not .json at all) - backs OnScreenFileDialog's list and engine filter.
+export async function listRosterLocks(matchAgentUrl: string, authCode: string): Promise<RosterLockFolderListing> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/util/file-system/roster-lock");
   return res.json();
 }
 

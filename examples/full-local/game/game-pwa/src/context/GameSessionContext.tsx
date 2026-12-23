@@ -20,17 +20,60 @@ export type MatchAgentConnection = {
   gameCoordinatorUrl: string;
 };
 
+export const DEFAULT_MATCH_AGENT_PORT = 58732;
+
+export function matchAgentUrlForPort(port: number | string): string {
+  return `http://localhost:${port}`;
+}
+
+// The match agent's URL, from (first match wins):
+//   VITE_MATCH_AGENT_URL / VITE_MATCH_AGENT_PORT at dev/build time, else
+//   the match agent's own default --port.
+// `listen --temp` picks a random free port, so this has to be configurable.
+function defaultMatchAgentUrl(): string {
+  const env = import.meta.env;
+  if (env.VITE_MATCH_AGENT_URL) return env.VITE_MATCH_AGENT_URL;
+  return matchAgentUrlForPort(env.VITE_MATCH_AGENT_PORT || DEFAULT_MATCH_AGENT_PORT);
+}
+
 // Matches the full-local example's docker-compose ports (see
-// examples/full-local/services/env-vars/internal-urls.env) and the match
-// agent's own default --port. Good defaults for the common case of running
-// this PWA against a locally-running full-local stack - the Settings screen
-// lets them be overridden for anything else.
+// examples/full-local/services/env-vars/internal-urls.env). Good defaults
+// for the common case of running this PWA against a locally-running
+// full-local stack - the Settings screen lets them be overridden for
+// anything else.
 export const DEFAULT_MATCH_AGENT_CONNECTION: MatchAgentConnection = {
-  url: "http://localhost:58732",
+  url: defaultMatchAgentUrl(),
   authCode: "",
   matchmakerUrl: "http://localhost:7344",
   gameCoordinatorUrl: "http://localhost:7345",
 };
+
+// `?matchAgentUrl=<url>` or `?matchAgentPort=<port>` on the page URL beats
+// both the saved settings and the defaults, so a link (or a script that just
+// started a `--temp` match agent) can point the PWA at the right agent.
+// The query params are stripped once read, so a reload falls back to what got
+// saved instead of re-applying them.
+function matchAgentUrlFromQuery(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const url = params.get("matchAgentUrl");
+  const port = params.get("matchAgentPort");
+  if (!url && !port) return null;
+  params.delete("matchAgentUrl");
+  params.delete("matchAgentPort");
+  const search = params.toString();
+  window.history.replaceState(
+    window.history.state,
+    "",
+    window.location.pathname + (search ? `?${search}` : "") + window.location.hash,
+  );
+  if (url) return url;
+  const portNumber = Number(port);
+  if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
+    console.warn(`Ignoring invalid matchAgentPort: ${port}`);
+    return null;
+  }
+  return matchAgentUrlForPort(portNumber);
+}
 
 export type CurrentUser = {
   machineId: string;
@@ -61,9 +104,26 @@ function loadPersisted(): PersistedState {
   }
 }
 
+// Applied once at module load - the provider body reruns on every render
+// (and twice under StrictMode), so re-applying there would keep overwriting
+// whatever Settings saves afterwards.
+function applyQueryOverride() {
+  const url = matchAgentUrlFromQuery();
+  if (!url) return;
+  const persisted = loadPersisted();
+  const base = persisted.matchAgent ?? DEFAULT_MATCH_AGENT_CONNECTION;
+  try {
+    savePersisted({ ...persisted, matchAgent: { ...base, url } });
+  } catch (err) {
+    console.warn("Couldn't save the match agent URL from the query string:", err);
+  }
+}
+
 function savePersisted(state: PersistedState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
+
+applyQueryOverride();
 
 type GameSessionContextType = {
   matchAgent: MatchAgentConnection;

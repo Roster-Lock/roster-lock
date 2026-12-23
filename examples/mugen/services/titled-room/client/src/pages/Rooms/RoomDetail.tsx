@@ -5,6 +5,7 @@ import { useAccount } from "../../context/AccountContext";
 import { getRoom, joinRoom, leaveRoom, startRoom, destroyRoom, listenToRoom, RoomData, RoomSocket } from "../../api/titledRoom";
 import * as bridge from "../../bridge";
 import { TITLED_ROOM_URL } from "../../config";
+import { useBackHandler } from "../../hooks/useBackHandler";
 
 export function RoomDetailPage() {
   const { roomId = "" } = useParams();
@@ -18,11 +19,13 @@ export function RoomDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [starting, setStarting] = useState(false);
+  // Set once the server has deleted the room out from under this page
+  // (ROOM_FAILED) - nothing left to leave or cancel, only to go back.
+  const [roomGone, setRoomGone] = useState(false);
   const socketRef = useRef<RoomSocket | null>(null);
   const gameConfigSynced = useRef(false);
   const roomRef = useRef<RoomData | null>(null);
   roomRef.current = room;
-
   const refresh = () => {
     if (!account.token) return;
     getRoom(TITLED_ROOM_URL, account.token, roomId).then(setRoom).catch((e) => setError(e.message));
@@ -36,7 +39,13 @@ export function RoomDetailPage() {
       try {
         const current = await getRoom(TITLED_ROOM_URL, account.token!, roomId);
         if (cancelled) return;
-        const withUser = current.participants[account.profile!.id]
+        const alreadyIn = Boolean(current.participants[account.profile!.id]);
+        if (!alreadyIn) {
+          const binary = await bridge.ensureLatestGameLauncherBinary(current.gameLauncherPlugin);
+          if (cancelled) return;
+          if (binary.error) console.warn(`Couldn't update ${current.gameLauncherPlugin}, using the installed build: ${binary.error}`);
+        }
+        const withUser = alreadyIn
           ? current
           : await joinRoom(TITLED_ROOM_URL, account.token!, roomId, account.identity!.machineId);
         if (cancelled) return;
@@ -63,6 +72,11 @@ export function RoomDetailPage() {
           gameLauncherPlugin: currentRoom.gameLauncherPlugin,
           coordinator: event.payload.coordinator,
         });
+        // The room deletes itself server-side once started (see RoomSession's
+        // /start), so there's nothing left to do on this page - the host shell
+        // runs the match from here. Back to the list rather than leaving a
+        // dead room whose Cancel/Leave would only 404.
+        navigate("/rooms");
         return;
       }
       if (event.type === "ROOM_DESTROYED") {
@@ -77,6 +91,7 @@ export function RoomDetailPage() {
         // ROOM_DESTROYED, stay put and show why instead of silently
         // bouncing everyone back to the list.
         setError(`Room failed to start: ${event.payload.reason}`);
+        setRoomGone(true);
         return;
       }
       refresh();
@@ -89,6 +104,16 @@ export function RoomDetailPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, account.token]);
+
+  // Back leaves the room - cancels it outright for the host - the same as
+  // pressing Leave Room / Cancel Room, then lands on the room list. Set
+  // further down, once the handlers exist; read through a ref because this
+  // hook has to be registered above the loading early-return.
+  const backRef = useRef<() => boolean>(() => {
+    navigate("/rooms");
+    return true;
+  });
+  useBackHandler(() => backRef.current());
 
   if (!room || !account.profile) return <div className="page"><p>Loading room...</p></div>;
 
@@ -166,6 +191,22 @@ export function RoomDetailPage() {
     }
   };
 
+  backRef.current = () => {
+    if (roomGone) {
+      navigate("/rooms");
+      return true;
+    }
+    // Mid-start the room can't be left (the server refuses) and is about to
+    // hand off to the match anyway - swallow Back rather than leaving the
+    // page with the room still on.
+    if (room.status !== "waiting" || starting) return true;
+    if (cancelling || leaving) return true;
+    if (isHost) handleCancel();
+    else if (myParticipant) handleLeave();
+    else navigate("/rooms");
+    return true;
+  };
+
   return (
     <div className="page">
       <h1>{room.title}</h1>
@@ -188,17 +229,20 @@ export function RoomDetailPage() {
       )}
       {myParticipant?.ready && <p>Waiting for other players...</p>}
 
-      {isHost && (
+      {roomGone && (
+        <button type="button" onClick={() => navigate("/rooms")}>Back to Rooms</button>
+      )}
+      {!roomGone && isHost && (
         <button type="button" disabled={!canStart || starting} onClick={handleStart}>
           {starting ? "Starting..." : "Start Match"}
         </button>
       )}
-      {isHost && room.status !== "started" && (
+      {!roomGone && isHost && room.status !== "started" && (
         <button type="button" disabled={cancelling} onClick={handleCancel}>
           {cancelling ? "Cancelling..." : "Cancel Room"}
         </button>
       )}
-      {!isHost && room.status === "waiting" && (
+      {!roomGone && !isHost && room.status === "waiting" && (
         <button type="button" disabled={leaving} onClick={handleLeave}>
           {leaving ? "Leaving..." : "Leave Room"}
         </button>

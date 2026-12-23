@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-coordinator-webrtc",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Game coordinator that connects a completed room's machines over WebRTC (signaling over a WebSocket, one random host)",
   "main": "dist/index.js",

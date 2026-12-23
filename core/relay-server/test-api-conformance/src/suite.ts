@@ -136,8 +136,9 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       // step here, since waiting on all of them first would race the relay,
       // which can start messaging a machine the instant *its* socket is
       // open, without waiting for our client-side Promise.all too.
+      const pluginChecks: Array<unknown> = [];
       const connections = await Promise.all(
-        machines.map((machine) => connectMachineSocket(baseUrl, roomId, machine)),
+        machines.map((machine) => connectMachineSocket(baseUrl, roomId, machine, (value) => pluginChecks.push(value))),
       );
 
       const allDownloads = connections.map(({ bridge }) => waitForBridgeEvent(bridge, "all-download"));
@@ -153,6 +154,10 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
         expect(code).toBe(1000);
         expect(reason).toBe("completed");
       }
+      // The first step hands every machine the room's pinned commit.
+      expect(pluginChecks).toEqual([
+        { pluginManifestCommit: FAKE_MAIN_COMMIT }, { pluginManifestCommit: FAKE_MAIN_COMMIT },
+      ]);
     }, 20_000);
 
     it("hands out the commit main points at, and pins it in each room for that room's machines only", async () => {

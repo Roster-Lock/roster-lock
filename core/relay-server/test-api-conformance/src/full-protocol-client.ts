@@ -34,8 +34,14 @@ export async function generateMachineDef(machineId: string, displayName: string)
 // the room protocol correctly without pulling in match-agent's real stack.
 const AGREED_FINAL_SELECTION = { selection: "conformance-agreed-final-value" };
 
-export function wireHonestMachine(bridge: MessageBridge, publicKey: string) {
+export function wireHonestMachine(
+  bridge: MessageBridge, publicKey: string, onPluginCheck?: (value: unknown) => void,
+) {
   bridge.onRequest("ping", () => "pong");
+  bridge.onRequest("plugin-check", (value) => {
+    onPluginCheck?.(value);
+    return "ok";
+  });
   bridge.onRequest("user-selection", () => `commit-${publicKey}`);
   bridge.onRequest("all-selection-for-user-decryption", () => `reveal-${publicKey}`);
   bridge.onRequest("all-decryption-for-user-final", () => AGREED_FINAL_SELECTION);
@@ -123,7 +129,7 @@ export async function machineAuthParams(roomId: string, machine: MachineDef): Pr
 }
 
 export async function connectMachineSocket(
-  baseUrl: string, roomId: string, machine: MachineDef,
+  baseUrl: string, roomId: string, machine: MachineDef, onPluginCheck?: (value: unknown) => void,
 ): Promise<{ ws: WebSocket; bridge: MessageBridge }> {
   const wsUrl = new URL(`${baseUrl}/api/v1/room/${roomId}`);
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
@@ -145,7 +151,7 @@ export async function connectMachineSocket(
   ws.addEventListener("message", (event) => {
     void bridge.handleMessage(JSON.parse(event.data.toString()));
   });
-  wireHonestMachine(bridge, machine.keys.publicVerificationKey);
+  wireHonestMachine(bridge, machine.keys.publicVerificationKey, onPluginCheck);
 
   await new Promise<void>((resolve, reject) => {
     ws.addEventListener("open", () => resolve(), { once: true });

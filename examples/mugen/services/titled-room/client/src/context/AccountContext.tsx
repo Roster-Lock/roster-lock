@@ -35,7 +35,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // per successful login/token restore.
   const syncIdentity = useCallback(async (activeToken: string) => {
     const id = await bridge.getIdentity();
-    setIdentity(id);
     const current = await authApi.verify(AUTH_SERVICE_URL, activeToken);
     if (current.publicKey !== id.publicKey) {
       await authApi.setPublicKey(AUTH_SERVICE_URL, activeToken, id.publicKey);
@@ -43,6 +42,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (current.playerCount !== id.playerCount) {
       await authApi.setPlayers(AUTH_SERVICE_URL, activeToken, id.playerCount);
     }
+    // Only exposed once the account holds this machine's key: rooms snapshot
+    // the account's publicKey when joining (and pages gate their join on
+    // `identity`), and a stale key there gets this machine refused by the
+    // relay when the match starts.
+    setIdentity(id);
     setProfile(await authApi.verify(AUTH_SERVICE_URL, activeToken));
   }, []);
 

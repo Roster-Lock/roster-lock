@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { syncDownloadOverWebSocket, UserKeyPair } from "@roster-lock/ts-client";
+import { syncDownloadOverWebSocket, UserKeyPair, PluginVersionMismatch } from "@roster-lock/ts-client";
 import {
   ROSTERLOCK_DOWNLOAD_STATE, RosterLockPeerDownloadUpdate, RosterLockV1Config, RosterLockV1SyncDLRequestUserToClient,
   UserSelection, MatchStatusEvent, GameEndedResult, ConnectionSetup, RoomMachine, rosterLockDownloadPieceKey,
@@ -7,6 +7,7 @@ import {
 import { useIdentity } from "../context/IdentityContext";
 import { useMatchAgent } from "../context/MatchAgentContext";
 import { startGameLauncher, subscribeToGameProcesses } from "../api/matchAgent";
+import { ensureBinaryConfigured } from "../bridge/ensureLatestBinary";
 
 // What a match needs to run the sync-dl protocol and start the game, handed
 // off by bridge/hostBridge.ts's initiateRelay handler once the matchmaker
@@ -51,12 +52,16 @@ export type MatchRunState = {
   downloads: Record<string, MachineDownload>,
   // This machine's own downloads' overall, 0-100.
   overall: number,
+  // Set when this machine's plugins didn't match the room's pinned versions:
+  // the room failed and the player has to update before joining another.
+  pluginsOutOfDate: { relayUrl: string, mismatches: Array<PluginVersionMismatch> } | null,
 };
 
 
 function initialState(ownPublicKey: string): MatchRunState {
   return {
     phase: "selecting", error: null, roomState: null, ownPublicKey, machines: [], downloads: {}, overall: 0,
+    pluginsOutOfDate: null,
   };
 }
 
@@ -159,7 +164,7 @@ export function useMatchRun(
 
     setState(initialState(ownPublicKey));
     latestCallbacks.current.onStatus({ relayRoomId, status: "selecting" });
-    // match-agent's room starts at "user-selection" and only reaches
+    // match-agent's room starts at "plugin-check", then "user-selection", and only reaches
     // "user-download" once runSelection (which may run the roster's
     // untrusted selection scripts) has produced the final selection.
     let selecting = true;
@@ -221,9 +226,18 @@ export function useMatchRun(
       update((prev) => ({ ...prev, machines }));
     };
 
+    const onPluginsOutOfDate = (mismatches: Array<PluginVersionMismatch>) => {
+      update((prev) => ({ ...prev, pluginsOutOfDate: { relayUrl: session.relay.url, mismatches } }));
+    };
+
+    // Runs alongside sync-dl so a first-run download doesn't add to the
+    // start. Settles to the error (if any) so it can't reject unobserved.
+    const binaryReady = ensureBinaryConfigured(agentUrl, authCode, session.gameLauncherPlugin)
+      .then(() => null, (e: Error) => e);
+
     syncDownloadOverWebSocket(
       request, authCode,
-      { onState, onDownloadProgress, onMachines },
+      { onState, onDownloadProgress, onMachines, onPluginsOutOfDate },
       agentUrl,
     )
       .catch((e) => { throw new Error(`syncDownloadOverWebSocket (match-agent ${agentUrl}) failed: ${(e as Error).message}`); })
@@ -242,6 +256,9 @@ export function useMatchRun(
         }));
 
         setPhase("starting");
+        const binaryError = await binaryReady;
+        if (cancelled) return;
+        if (binaryError) throw new Error(`Couldn't download the game for ${session.gameLauncherPlugin}: ${binaryError.message}`);
         const connectionConfig = { type: session.coordinator.type, url: session.coordinator.url };
 
         await startGameLauncher(agentUrl, authCode, session.gameLauncherPlugin, {

@@ -61,7 +61,7 @@ static func piece_grid(pieces: Array, piece_type: String, on_pick: Callable) -> 
 		var card := Button.new()
 		card.toggle_mode = true
 		card.custom_minimum_size = Vector2(150, 176 if piece.humanInfo.has("image") else 72)
-		card.text = "%s\n%s" % [piece.humanInfo.name, "✓ downloaded" if downloaded else "⬇ not yet"]
+		card.text = card_text(piece, "✓ downloaded" if downloaded else "⬇ not yet")
 		card.add_theme_font_size_override("font_size", 16)
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var picture := PieceAssets.portrait(piece)
@@ -82,6 +82,10 @@ static func piece_grid(pieces: Array, piece_type: String, on_pick: Callable) -> 
 		cards[id] = card
 		flow.add_child(card)
 	return {"view": scroll, "cards": cards}
+
+# A card's text: the piece's name over its download state.
+static func card_text(piece: Dictionary, state: String) -> String:
+	return "%s\n%s" % [piece.humanInfo.name, state]
 
 # Shows one card of a grid as picked.
 static func pick_card(cards: Dictionary, id: String) -> void:

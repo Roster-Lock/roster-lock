@@ -3,7 +3,7 @@ import { tapGamepadButton, GAMEPAD_BUTTON } from "./mockGamepad";
 
 // Drives the on-screen file dialog (components/OnScreenFileDialog.tsx) the
 // way a real gamepad-only player would: d-pad down to move to the next
-// row, A to "press" the focused one (opening a folder or picking a file).
+// row, A to "press" the focused one.
 // Doesn't assume how many rows exist or what order they're in - unlike the
 // on-screen keyboard's fixed layout, this is a real filesystem's own
 // contents - so it looks the target row up by its accessible name and
@@ -15,7 +15,10 @@ export async function selectFileDialogEntry(page: Page, name: string): Promise<v
 
   let targetIndex = -1;
   for (let i = 0; i < count; i++) {
-    const text = (await rows.nth(i).textContent())?.trim();
+    // File rows carry their file name in data-name (their visible text
+    // also shows the title/engine); other buttons fall back to their text.
+    const row = rows.nth(i);
+    const text = (await row.getAttribute("data-name")) ?? (await row.textContent())?.trim();
     if (text === name) {
       targetIndex = i;
       break;

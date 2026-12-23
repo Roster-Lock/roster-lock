@@ -4,9 +4,16 @@ import { RoomMachine } from "@roster-lock/types";
 import { Env, RoomData, RoomParticipant, PublicUserProfile } from "./types";
 import { createRelayRoom } from "./relay-client";
 import { gameCoordinatorFor, relayCoordinatorFor, GameCoordinatorConfig } from "./game-launchers";
+import { deleteRoomIndex, upsertRoomIndex } from "./db";
 
 type JoinRequest = PublicUserProfile & { machineId: string };
-type WebSocketSession = { userId: string; identifier: string };
+type WebSocketSession = { userId: string; identifier: string; publicKey?: string };
+
+// How long a participant of a still-waiting room may go without an open
+// room socket before they're dropped (the host's absence cancels the room).
+// Long enough to ride out a page reload or a dev-mode double mount, short
+// enough that a player who closed the matchmaker doesn't hold a slot.
+const DISCONNECT_GRACE_MS = 10_000;
 
 // Thrown from inside an updateRoomData()/assertCanStart() check to abort a
 // transaction without writing anything - caught at the fetch() call site and
@@ -143,13 +150,21 @@ export class RoomSession implements DurableObject {
       };
 
       await this.state.storage.put("roomData", roomData);
+      // Covers a host whose page never gets as far as opening the room
+      // socket (closed mid-create) - see alarm().
+      await this.scheduleDisconnectCheck();
       return new Response(JSON.stringify(roomData), { headers: { "Content-Type": "application/json" } });
     }
 
     const roomData = await this.getRoomData();
 
     if (!roomData) {
-      return new Response("Room not initialized", { status: 404 });
+      // JSON like every other DO response - the worker routes res.json() it,
+      // so plain text here surfaced as a 500 (e.g. Cancel on a room that had
+      // already started and deleted itself).
+      return new Response(JSON.stringify({ error: "Room not found" }), {
+        status: 404, headers: { "Content-Type": "application/json" },
+      });
     }
 
     if (url.pathname === "/state" && request.method === "GET") {
@@ -185,6 +200,7 @@ export class RoomSession implements DurableObject {
         return this.errorResponse(e);
       }
 
+      await this.scheduleDisconnectCheck();
       this.broadcast({ type: "USER_JOINED", payload: { userId: user.id, identifier: user.identifier } });
       return new Response(JSON.stringify(room), { headers: { "Content-Type": "application/json" } });
     }
@@ -331,7 +347,8 @@ export class RoomSession implements DurableObject {
       // kept in an in-memory Map - this DO can be evicted and woken back up
       // by the runtime to handle a later message/close on this same
       // connection, in a fresh instance that never ran this fetch().
-      server.serializeAttachment({ userId, identifier } satisfies WebSocketSession);
+      const publicKey = url.searchParams.get("publicKey") ?? undefined;
+      server.serializeAttachment({ userId, identifier, publicKey } satisfies WebSocketSession);
 
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -348,8 +365,15 @@ export class RoomSession implements DurableObject {
       const data = JSON.parse(message);
       if (data.type === "I_AM_READY") {
         const { result: becameReady } = await this.updateRoomData((room) => {
-          if (!room.participants[session.userId]) return false;
-          room.participants[session.userId].ready = true;
+          const participant = room.participants[session.userId];
+          if (!participant) return false;
+          participant.ready = true;
+          // The key snapshotted at /join can be stale (the account's key
+          // changed since, e.g. a new match-agent identity), and the relay
+          // refuses a machine whose key doesn't match. Ready-up happens right
+          // after selection, on the machine that will play, so take the
+          // account's key as of this socket.
+          if (session.publicKey) participant.publicKey = session.publicKey;
           return true;
         });
 
@@ -365,10 +389,63 @@ export class RoomSession implements DurableObject {
     }
   }
 
-  async webSocketClose(ws: WebSocket): Promise<void> {
-    const session = ws.deserializeAttachment() as WebSocketSession | null;
-    if (session) {
-      this.broadcast({ type: "USER_LEFT", payload: { userId: session.userId, identifier: session.identifier } });
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    // Complete the close handshake (older compatibility dates don't do it
+    // automatically); throws if the runtime already did.
+    // 1005/1006/1015 are receive-only codes a close() call can't send.
+    const sendable = [1005, 1006, 1015].includes(code) ? 1000 : code;
+    try { ws.close(sendable, reason); } catch { /* already closed */ }
+    // Not dropped from the room here - a reload closes and reopens the
+    // socket, so alarm() decides once the grace period is up.
+    if (ws.deserializeAttachment()) await this.scheduleDisconnectCheck();
+  }
+
+  private async scheduleDisconnectCheck(): Promise<void> {
+    await this.state.storage.setAlarm(Date.now() + DISCONNECT_GRACE_MS);
+  }
+
+  // Leaving the matchmaker (closing it, or leaving the host's Match Making
+  // page) closes the room socket without a /leave. Once a waiting room has
+  // gone DISCONNECT_GRACE_MS since a join/close, anyone still without an open
+  // socket is removed - and if that's the host, the room is cancelled the
+  // same way /destroy does. Rooms mid-start are left alone; /start finishes
+  // or fails them either way.
+  async alarm(): Promise<void> {
+    const connected = new Set<string>();
+    for (const ws of this.state.getWebSockets()) {
+      if (ws.readyState !== 1 /* OPEN */) continue;
+      const session = ws.deserializeAttachment() as WebSocketSession | null;
+      if (session) connected.add(session.userId);
+    }
+
+    let outcome: { kind: "none" } | { kind: "destroyed", roomId: string } | { kind: "dropped", room: RoomData, left: Array<RoomParticipant> };
+    try {
+      outcome = await this.state.storage.transaction(async (txn) => {
+        const room = await txn.get<RoomData>("roomData");
+        if (!room || room.status !== "waiting") return { kind: "none" as const };
+        if (!connected.has(room.hostUserId)) {
+          await txn.delete("roomData");
+          return { kind: "destroyed" as const, roomId: room.id };
+        }
+        const left = Object.values(room.participants).filter((p) => !connected.has(p.userId));
+        if (left.length === 0) return { kind: "none" as const };
+        for (const p of left) delete room.participants[p.userId];
+        await txn.put("roomData", room);
+        return { kind: "dropped" as const, room, left };
+      });
+    } catch (e) {
+      console.error("RoomSession disconnect check error:", e);
+      return;
+    }
+
+    if (outcome.kind === "destroyed") {
+      this.broadcast({ type: "ROOM_DESTROYED", payload: {} });
+      await deleteRoomIndex(this.env.DB, outcome.roomId).catch((e) => console.error("Room index delete failed:", e));
+    } else if (outcome.kind === "dropped") {
+      for (const p of outcome.left) {
+        this.broadcast({ type: "USER_LEFT", payload: { userId: p.userId, identifier: p.identifier } });
+      }
+      await upsertRoomIndex(this.env.DB, outcome.room).catch((e) => console.error("Room index update failed:", e));
     }
   }
 

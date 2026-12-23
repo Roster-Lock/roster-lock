@@ -14,7 +14,7 @@ import { getSQLite3FolderDB } from "../../../src/handle-room/version-1/globals/F
 
 // Mirrors the wiring in src/index.ts#startServer, but keeps a handle to the
 // underlying MatchAgentServer/http.Server so tests can bind an ephemeral
-// port and shut the server down - startServer() itself returns void.
+// port and shut the server down - startServer() itself only returns the port.
 export async function startTestServer(
   folder: string, authCode: string = randomUUID(), pluginDir?: string, rosterLockFolder?: string
 ) {

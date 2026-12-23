@@ -59,5 +59,7 @@ EXPOSE 80
 
 # Start the server using wrangler dev. The local D1 database starts empty,
 # so apply the schema before starting (wrangler dev simulates D1 locally
-# and never runs migrations on its own).
-CMD ["sh", "-c", "npx wrangler d1 execute roster-lock-db --local --file=./src/version-1/schema/tables.sql && npx wrangler dev --ip 0.0.0.0 --port 80"]
+# and never runs migrations on its own). The Worker only sees wrangler.toml's
+# [vars] and --var, not the container's env, so SKIP_PLUGIN_CHECK is passed
+# on when the container has it (examples/mugen's relay.env sets it).
+CMD ["sh", "-c", "npx wrangler d1 execute roster-lock-db --local --file=./src/version-1/schema/tables.sql && npx wrangler dev --ip 0.0.0.0 --port 80 ${SKIP_PLUGIN_CHECK:+--var SKIP_PLUGIN_CHECK:$SKIP_PLUGIN_CHECK}"]

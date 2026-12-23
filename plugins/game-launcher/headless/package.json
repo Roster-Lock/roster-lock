@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-launcher-headless",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Test-only game-launcher: reports a configured result immediately, with no real process - for automated testing of the game-launcher/gameEnded pipeline without a real engine binary.",
   "license": "JSON",
@@ -18,8 +18,10 @@
     "prepare": "pnpm run build",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@roster-lock/types": "workspace:*"
+  },
   "devDependencies": {
-    "@roster-lock/types": "workspace:*",
     "@types/node": "^25.9.1",
     "ajv": "^8.20.0",
     "rimraf": "^6.1.3",

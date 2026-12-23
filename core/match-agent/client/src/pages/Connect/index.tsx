@@ -19,7 +19,7 @@ export function ConnectPage({ autoSubmit }: { autoSubmit?: boolean }) {
     const next = { url, authCode };
     updateSettings(next);
     connect(next);
-  }, [autoSubmit])
+  }, [autoSubmit]);
 
   if(autoSubmit && (connecting || !error)) return null;
 

@@ -14,16 +14,9 @@ import { InputHints } from "../components/InputHints";
 export type { NavAction, KeyboardBindings, GamepadBindings };
 export type InputDevice = "keyboard" | "gamepad";
 
-export type FileDialogOptions = {
-  // Defaults to match-agent's own host home directory when omitted.
-  startPath?: string,
-  // e.g. ".roster-lock.json" - filters which files show up without hiding
-  // any folders, so navigation is never blocked.
-  extension?: string,
-  // Shown in the dialog's own footer, e.g. "roster-lock files".
-  extensionLabel?: string,
-};
-export type FileDialogState = FileDialogOptions & { resolve: (path: string | null) => void };
+// The dialog always lists match-agent's configured rosterLockFolder - see
+// OnScreenFileDialog for why there's no way to point it anywhere else.
+export type FileDialogState = { resolve: (name: string | null) => void };
 
 // Move (arrow keys / d-pad+stick) isn't offered for rebinding - it's a
 // pair of directions rather than a single press, and every other axis- or
@@ -98,18 +91,26 @@ type GlobalNavContextValue = {
   setKeyboardBinding: (action: NavAction, key: string) => void,
   setGamepadBinding: (action: NavAction, buttonIndex: number) => void,
   resetBindings: () => void,
-  // Opens OnScreenFileDialog and resolves with the picked absolute path,
-  // or null if cancelled - a DOM-rendered alternative to a native OS file
-  // dialog (see pick-file.ts/api/matchAgent's pickRosterLockFile), which a
-  // gamepad has no way to reach at all since it's a window outside the
-  // browser entirely. Promise-based so a caller can just `await` it like
+  // Opens OnScreenFileDialog and resolves with the picked file's name
+  // (inside the roster-lock folder), or null if cancelled - a DOM-rendered
+  // file picker, since a native OS dialog is a window outside the browser
+  // that a gamepad has no way to reach at all. Promise-based so a caller can just `await` it like
   // it would a native picker.
-  pickFile: (options?: FileDialogOptions) => Promise<string | null>,
+  pickFile: () => Promise<string | null>,
   // Lets a component with its own gamepad/keyboard-driven interaction (the
   // piece selection grid - see useCursorInput; the Controls page's own
   // rebind capture) take exclusive control of input while it's mounted, so
   // the same press isn't also read as menu navigation.
   setNavSuspended: (suspended: boolean) => void,
+  // Lets the current page take Back before it becomes "go back a page" -
+  // e.g. MatchMaking hands it to the embedded matchmaker first, so Back
+  // inside a room leaves the room rather than the whole page. Resolving
+  // true means the page handled it. Only consulted once the menu, on-screen
+  // keyboard and file dialog are all closed. Pass null to clear.
+  setBackHandler: (handler: (() => Promise<boolean> | boolean) | null) => void,
+  // Runs Back / Menu as if pressed here - for presses that arrived some
+  // other way (the matchmaker <iframe> forwarding its own key presses).
+  runNavAction: (action: "back" | "menu") => void,
 };
 
 const GlobalNavContext = createContext<GlobalNavContextValue | null>(null);
@@ -150,8 +151,14 @@ export function GlobalNavProvider({ children }: { children: ReactNode }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const oskRef = useRef<HTMLDivElement>(null);
   const fileDialogRef = useRef<HTMLDivElement>(null);
+  const fileDialogBackRef = useRef<(() => boolean) | null>(null);
   const suspendedRef = useRef(false);
   const heldRef = useRef<Held>(NONE_HELD);
+  const backHandlerRef = useRef<(() => Promise<boolean> | boolean) | null>(null);
+  // A page's back handler can be async (a round trip into the matchmaker
+  // iframe) - presses while one is in flight are dropped, so a held or
+  // double-tapped Back can't both leave a room and then leave the page.
+  const backPendingRef = useRef(false);
 
   // Fetched from match-agent (not localStorage) so rebound controls live
   // on whatever USB/install the player is actually using, not the browser
@@ -202,18 +209,34 @@ export function GlobalNavProvider({ children }: { children: ReactNode }) {
   };
 
   const goBack = () => {
-    if (fileDialog) fileDialog.resolve(null);
+    if (fileDialog) {
+      if (!fileDialogBackRef.current?.()) fileDialog.resolve(null);
+    }
     else if (oskTarget) setOskTarget(null);
     else if (menuOpen) setMenuOpen(false);
+    else if (backHandlerRef.current) {
+      if (backPendingRef.current) return;
+      backPendingRef.current = true;
+      Promise.resolve()
+        .then(() => backHandlerRef.current?.() ?? false)
+        .catch(() => false)
+        .then((handled) => { if (!handled) navigate(-1); })
+        .finally(() => { backPendingRef.current = false; });
+    }
     else navigate(-1);
   };
 
-  const pickFile = (options: FileDialogOptions = {}): Promise<string | null> => new Promise((resolvePromise) => {
+  // goBack/toggleMenu close over the current menu/keyboard/dialog state, so
+  // runNavAction (handed out through the memoized context value) goes
+  // through a ref to always reach the latest ones.
+  const navActionsRef = useRef({ goBack, toggleMenu });
+  navActionsRef.current = { goBack, toggleMenu };
+
+  const pickFile = (): Promise<string | null> => new Promise((resolvePromise) => {
     setMenuOpen(false);
     setOskTarget(null);
     setFileDialog({
-      ...options,
-      resolve: (path) => { setFileDialog(null); resolvePromise(path); },
+      resolve: (name) => { setFileDialog(null); resolvePromise(name); },
     });
   });
 
@@ -325,6 +348,13 @@ export function GlobalNavProvider({ children }: { children: ReactNode }) {
     resetBindings: () => persistBindings({ keyboard: { ...DEFAULT_KEYBOARD_BINDINGS }, gamepad: { ...DEFAULT_GAMEPAD_BINDINGS } }),
     pickFile,
     setNavSuspended: (suspended: boolean) => { suspendedRef.current = suspended; },
+    setBackHandler: (handler) => { backHandlerRef.current = handler; },
+    runNavAction: (action) => {
+      if (suspendedRef.current) return;
+      setInputDevice("keyboard");
+      if (action === "back") navActionsRef.current.goBack();
+      else navActionsRef.current.toggleMenu();
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [inputDevice, bindings]);
 
@@ -333,7 +363,7 @@ export function GlobalNavProvider({ children }: { children: ReactNode }) {
       {children}
       <FullScreenMenu containerRef={menuRef} open={menuOpen} onClose={() => setMenuOpen(false)} />
       <OnScreenKeyboard containerRef={oskRef} target={oskTarget} onClose={() => setOskTarget(null)} />
-      <OnScreenFileDialog containerRef={fileDialogRef} state={fileDialog} />
+      <OnScreenFileDialog containerRef={fileDialogRef} backRef={fileDialogBackRef} state={fileDialog} />
       <InputHints />
     </GlobalNavContext.Provider>
   );

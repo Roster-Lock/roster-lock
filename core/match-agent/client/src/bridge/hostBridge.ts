@@ -1,4 +1,4 @@
-import { RefObject, useEffect, useRef, useState } from "react";
+import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MessageBridge, waitForBridgeEvent } from "@roster-lock/utils";
 import {
   MATCHMAKER_BRIDGE_PATHS,
@@ -12,6 +12,7 @@ import {
   EnsureLatestGameLauncherBinaryRequest, EnsureLatestGameLauncherBinaryResponse,
   CheckGameLauncherBinaryRequest, CheckGameLauncherBinaryResponse,
   TestConnectionRequest, TestConnectionResponse,
+  NavBindingsEvent, NavActionEvent, NavigateBackResponse,
 } from "@roster-lock/types";
 import { checkBinary, ensureLatestBinary } from "./ensureLatestBinary";
 import { UserKeyPair } from "@roster-lock/ts-client";
@@ -28,22 +29,32 @@ export type PendingLightbox = (
 );
 
 // Host-side half of the matchmaker bridge protocol (see
-// core/types/src/v1/runtime/matchmaker-bridge) - one instance per mounted
-// <iframe>, built once the guest signals "ready" (mirrors the "wait for the
-// other side's bridge to come up" handshake @roster-lock/ts-client's
-// sync-dl.ws.ts uses over WebSocket, just over postMessage here).
+// core/types/src/v1/runtime/matchmaker-bridge) - one instance per connection
+// attempt (`connectionId`), considered connected once the guest signals
+// "ready" (mirrors the "wait for the other side's bridge to come up"
+// handshake @roster-lock/ts-client's sync-dl.ws.ts uses over WebSocket, just
+// over postMessage here).
+//
+// The listener must be up before the guest can post anything: guests announce
+// "ready" as soon as they mount, which is usually *before* the iframe's load
+// event fires. So the bridge is built in a layout effect in the same commit
+// that mounts the <iframe> - not on onLoad, where "ready" would already have
+// been dropped and the handshake would time out.
 export function useHostBridge(args: {
   iframeRef: RefObject<HTMLIFrameElement | null>,
-  iframeLoaded: number,
+  // Changes per connection attempt (and the <iframe> is keyed on it); -1 = none.
+  connectionId: number,
   matchAgent: { url: string, authCode: string },
   identityKeys: UserKeyPair,
   machineId: string,
   playerSlots: Array<PlayerSlot>,
   onInitiateRelay: (session: MatchSession) => void,
+  // The host's keyboard Back/Menu keys, pushed to the guest so it can
+  // forward those presses (see NavBindingsEvent).
+  navBindings: NavBindingsEvent,
+  onNavAction: (action: NavActionEvent["action"]) => void,
 }) {
-  const { iframeRef, iframeLoaded, matchAgent, identityKeys, machineId, playerSlots, onInitiateRelay } = args;
-
-  const activeConnection = useRef<number>(-1);
+  const { iframeRef, connectionId, navBindings } = args;
 
   const [pendingLightbox, setPendingLightbox] = useState<PendingLightbox | null>(null);
   const [connected, setConnected] = useState(false);
@@ -57,11 +68,11 @@ export function useHostBridge(args: {
   const latest = useRef(args);
   latest.current = args;
 
-  useEffect(() => {
-    if (iframeLoaded === -1) return;
-    activeConnection.current = iframeLoaded
+  useLayoutEffect(() => {
     setConnected(false);
     setConnectionError(false);
+    if (connectionId === -1) return;
+    let active = true;
 
     const bridge = new MessageBridge((message) => {
       iframeRef.current?.contentWindow?.postMessage(message, "*");
@@ -164,26 +175,58 @@ export function useHostBridge(args: {
       });
     });
 
+    bridge.onEvent(MATCHMAKER_BRIDGE_PATHS.navAction, ({ action }: NavActionEvent) => {
+      if (action === "back" || action === "menu") latest.current.onNavAction(action);
+    });
+
     waitForBridgeEvent(bridge, MATCHMAKER_BRIDGE_PATHS.ready, 15_000)
-      .then(() => setConnected(true))
-      .catch(()=>{
-        if(activeConnection.current !== iframeLoaded) return;
-        setConnectionError(true)
-      });
+      .then(() => { if (active) setConnected(true); })
+      .catch(() => { if (active) setConnectionError(true); });
 
     return () => {
+      active = false;
       window.removeEventListener("message", onMessage);
       bridgeRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [iframeLoaded]);
+  }, [connectionId]);
 
-  const resolveInstallLightbox = () => {
-    if (pendingLightbox?.type === "install") pendingLightbox.resolve();
-    setPendingLightbox(null);
+  useEffect(() => {
+    if (!connected) return;
+    bridgeRef.current?.sendEvent(MATCHMAKER_BRIDGE_PATHS.navBindings, navBindings satisfies NavBindingsEvent);
+  }, [connected, navBindings.back, navBindings.menu]);
+
+  // Gives the guest first say on a Back press (see NavigateBackRequest).
+  // Anything but an explicit handled: true - no bridge yet, a guest without
+  // the handler, or one that doesn't answer in time - counts as unhandled,
+  // so Back can never get stuck on an unresponsive matchmaker.
+  const navigateBack = async (): Promise<boolean> => {
+    const bridge = bridgeRef.current;
+    if (!bridge || !connected) return false;
+    const timeout = new Promise<NavigateBackResponse>((resolve) => setTimeout(() => resolve({ handled: false }), 2_000));
+    try {
+      const response = await Promise.race([
+        bridge.sendRequest(MATCHMAKER_BRIDGE_PATHS.navigateBack, {}) as Promise<NavigateBackResponse>,
+        timeout,
+      ]);
+      return response?.handled === true;
+    } catch {
+      return false;
+    }
   };
 
-  const cancelInstallLightbox = () => {
+  // The install request settles when the install itself finishes, independently of the
+  // lightbox closing - a promise only settles once, so closeInstallLightbox's "cancelled"
+  // rejection is a no-op after either of these already ran.
+  const resolveInstall = () => {
+    if (pendingLightbox?.type === "install") pendingLightbox.resolve();
+  };
+
+  const rejectInstall = (e: Error) => {
+    if (pendingLightbox?.type === "install") pendingLightbox.reject(e);
+  };
+
+  const closeInstallLightbox = () => {
     if (pendingLightbox?.type === "install") pendingLightbox.reject(new Error("cancelled"));
     setPendingLightbox(null);
   };
@@ -209,7 +252,7 @@ export function useHostBridge(args: {
   };
 
   return {
-    connected, connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult,
-    resolveInstallLightbox, cancelInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
+    connected, connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult, navigateBack,
+    resolveInstall, rejectInstall, closeInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
   };
 }

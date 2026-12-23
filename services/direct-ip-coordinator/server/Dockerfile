@@ -3,7 +3,7 @@
 # with `wrangler dev` - real Durable Objects and outbound TCP probes, under
 # workerd. Used by examples/mugen's docker-compose and by deployments that
 # build it straight from GitHub (e.g. the website's local stack:
-# `context: https://github.com/formula1/roster-lock.git#main`).
+# `context: https://github.com/Roster-Lock/roster-lock.git#main`).
 #
 # Build context must be the repo root: the server depends on the local
 # @roster-lock/utils and @roster-lock/direct-ip-coordinator-types workspace

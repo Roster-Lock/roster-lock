@@ -13,7 +13,7 @@ import { Env } from "./types";
 // Each room copies the commit when it's created, so all its machines fetch
 // exactly the same file even if main moves mid-room.
 
-const OFFICIAL_REPO_GIT_URL = "https://github.com/formula1/roster-lock.git";
+const OFFICIAL_REPO_GIT_URL = "https://github.com/Roster-Lock/roster-lock.git";
 const MAIN_MAX_AGE_MS = 60_000;
 
 type PinSetting =

@@ -4,7 +4,7 @@
   "description": "Runs Ikemen GO matches via its Quick-VS command line, driven by a roster-lock selection",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/formula1/roster-lock.git",
+    "url": "git+https://github.com/Roster-Lock/roster-lock.git",
     "directory": "plugins/game-launcher/ikemen-go"
   },
   "license": "JSON",

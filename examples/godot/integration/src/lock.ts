@@ -78,7 +78,7 @@ async function piece(pieceType: string, id: string, downloadUrl: string) {
     id,
     version,
     humanInfo: {
-      name, author: "Roster Lock examples", url: "https://github.com/formula1/roster-lock/tree/main/examples/godot",
+      name, author: "Roster Lock examples", url: "https://github.com/Roster-Lock/roster-lock/tree/main/examples/godot",
       image,
     },
     downloadSources: [`${downloadUrl}/pieces/${pieceType}/${id}.tar`],

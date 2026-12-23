@@ -4,7 +4,7 @@
   "description": "A cli tool to build roster lock configs",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/formula1/roster-lock.git",
+    "url": "git+https://github.com/Roster-Lock/roster-lock.git",
     "directory": "core/config-editor-cli"
   },
   "license": "JSON",

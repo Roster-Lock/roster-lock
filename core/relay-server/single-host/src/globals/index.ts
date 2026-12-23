@@ -70,7 +70,7 @@ export function getInitialAdminPassword(): string | undefined {
 // and machines install the plugin versions in that commit's
 // plugin-manifest.json. Only a full hash: a short one could become ambiguous.
 // See plugin-manifest.ts.
-const OFFICIAL_REPO_GIT_URL = "https://github.com/formula1/roster-lock.git";
+const OFFICIAL_REPO_GIT_URL = "https://github.com/Roster-Lock/roster-lock.git";
 
 export type PluginManifestPinSetting =
   | { kind: "off" }

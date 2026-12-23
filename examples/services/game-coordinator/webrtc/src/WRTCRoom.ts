@@ -91,9 +91,15 @@ export class WebRTCRoom {
     if(this.state === "finished") throw new Error("Already finished");
     this.state = newState;
     ROOMS.delete(this.config.roomId)
+    if(newState === "failed"){
+      console.warn(`Room ${this.config.roomId} failed: ${reason}`);
+    }
+    // Clients surface the close reason in their error, so say why. WebSocket
+    // close reasons are capped at 123 bytes.
+    const closeReason = Buffer.from(reason).subarray(0, 123).toString();
     for(const { ws, bridge, heartbeat } of Object.values(this.users)){
       clearTimeout(heartbeat);
-      ws.close();
+      ws.close(1000, closeReason);
     }
   }
 }

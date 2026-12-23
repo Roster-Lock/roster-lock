@@ -26,14 +26,7 @@ async function main() {
   await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
   const port = server.address().port;
 
-  // Set GAME_SERVER before requiring datachannel-room.js - it reads
-  // process.env.GAME_SERVER once, at module load time.
-  process.env.GAME_SERVER = `ws://127.0.0.1:${port}/signaling`;
-  // game-headless's globals require these at load; this script never uses them.
-  for (const name of ["PUBLIC_RELAY_SERVER_URL", "MATCH_AGENT_URL", "PUBLIC_MATCHMAKER_URL"]) {
-    process.env[name] ??= "http://127.0.0.1:1";
-  }
-  process.env.MATCH_AGENT_AUTH ??= "unused";
+  const gameServer = `ws://127.0.0.1:${port}/signaling`;
 
   const { WebRTCRoom } = require("@roster-lock/game-coordinator-webrtc/dist/WRTCRoom");
   const { handleWebSocket } = require("@roster-lock/game-coordinator-webrtc/dist/ws-router");
@@ -77,7 +70,7 @@ async function main() {
     const currentUser = { userId, keys, displayName: label };
     console.log(`[${label}] connecting...`);
     const start = Date.now();
-    const room = await prepareWebRTCRoom(relayRoomConfig, users, currentUser);
+    const room = await prepareWebRTCRoom(relayRoomConfig, users, currentUser, gameServer);
     console.log(`[${label}] room ready in ${Date.now() - start}ms`);
     return room;
   }

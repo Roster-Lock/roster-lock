@@ -1,7 +1,6 @@
 import { SIGNATURE, MessageBridge, promiseWithResolvers } from "@roster-lock/utils";
 import { ISimpleEventEmitter, createSimpleEmitter } from "@roster-lock/utils";
 import { RelayRoomConfig, CurrentUser, Users } from "../types";
-import { GAME_SERVER } from "../../globals/env";
 import { WebSocket } from "ws";
 
 import { PeerConnection, DataChannel, cleanup as cleanupDataChannelLib } from "node-datachannel";
@@ -29,7 +28,8 @@ type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 export async function prepareWebRTCRoom(
   relayRoomConfig: RelayRoomConfig,
   fullUsers: Users,
-  user: CurrentUser
+  user: CurrentUser,
+  gameServer: URL | string,
 ){
   const users = fullUsers.map(u => u.publicKey);
   const timestamp = Date.now();
@@ -40,7 +40,7 @@ export async function prepareWebRTCRoom(
     timestamp: timestamp,
   })
 
-  const wsURL = new URL(GAME_SERVER);
+  const wsURL = new URL(gameServer);
   wsURL.searchParams.set("room", relayRoomConfig.roomId)
   wsURL.searchParams.set("t", timestamp.toString());
   wsURL.searchParams.set("pk", user.keys.publicKey)

@@ -17,6 +17,7 @@
     "@roster-lock/ts-client": "workspace:*",
     "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*",
+    "commander": "^14.0.3",
     "node-datachannel": "^0.32.1",
     "ws": "^8.19.0",
     "zod": "^4.3.5"

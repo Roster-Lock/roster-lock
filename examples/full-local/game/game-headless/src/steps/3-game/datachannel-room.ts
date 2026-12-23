@@ -16,6 +16,12 @@ export interface PeerRoom {
   users: Array<string>
   onAction: ISimpleEventEmitter<[userId: string, body: any]>
   broadcastAction(body: any): void
+  // A peer's connection dropped (process died, network gone). Not fired for
+  // our own close().
+  onUserLeave: ISimpleEventEmitter<[userId: string]>
+  // The room can't carry on (a data channel errored). Not fired after our own
+  // close().
+  onRoomInvalid: ISimpleEventEmitter<[reason: string]>
   // Releases the signaling socket and every WebRTC peer/datachannel, and shuts
   // down node-datachannel's native thread pool. Without this the process never
   // exits after the game ends - the open ws connection and the library's
@@ -74,12 +80,18 @@ export async function prepareWebRTCRoom(
   // with no real signaling ever happening. Race that against the actual
   // negotiation instead of hanging forever on a dead socket.
   const closedEarly = new Promise<never>((_, reject) => {
+    // The abort reason is what the negotiation rejects with, so the
+    // coordinator's close reason reaches the caller instead of a generic
+    // "aborted".
     ws.on("close", (code, reason) => {
-      abortController.abort();
-      reject(new Error(`WebSocket closed before negotiation finished: code=${code} reason=${reason}`));
+      const error = new Error(
+        `Signaling socket closed before WebRTC negotiation finished: code=${code} reason=${reason.toString() || "(none)"}`
+      );
+      abortController.abort(error);
+      reject(error);
     });
     ws.on("error", (e) => {
-      abortController.abort();
+      abortController.abort(e);
       reject(e);
     });
   });
@@ -94,6 +106,12 @@ export async function prepareWebRTCRoom(
 
 
 const DATA_CHANNEL_NAME = "Headless Game Example";
+
+// DEBUG_WEBRTC=1 logs each signaling/ICE step, for when negotiation stalls.
+const debugWebRTC = process.env.DEBUG_WEBRTC
+  ? (...args: Array<unknown>) => console.log("[webrtc]", ...args)
+  : () => {};
+const short = (user: string) => user.slice(0, 12);
 const DATA_CHANNEL_ID = 0;
 
 type WebRTCResult = {
@@ -172,7 +190,7 @@ function setupWebRTCPeers(
       conn.datachannel.close();
       conn.conn.close();
     }
-    reject(new Error("WebRTC negotiation aborted"));
+    reject(signal.reason instanceof Error ? signal.reason : new Error("WebRTC negotiation aborted"));
   }
   if(signal.aborted){
     abortPeers();
@@ -181,12 +199,14 @@ function setupWebRTCPeers(
   }
 
   unsubs.push(bridge.onEvent("host", () => {
+    debugWebRTC("selected as host");
     isHost = true;
     maybeResolve();
   }));
 
   unsubs.push(bridge.onEvent("ice", (message) => {
     const peer = connections[message.user];
+    debugWebRTC(`remote ice from ${short(message.user)}: ${message.ice.candidate}`);
     if (!peer || !peer.hasRemoteDescription()) {
       bufferedIce[message.user] = bufferedIce[message.user] || [];
       bufferedIce[message.user].push(message.ice);
@@ -196,6 +216,7 @@ function setupWebRTCPeers(
   }));
 
   unsubs.push(bridge.onRequest("get-offer", async (message: { user: string }) => {
+    debugWebRTC(`get-offer for ${short(message.user)}`);
     const pc = createPeerConnection(message.user);
     // No remote description yet, so creating the data channel here is what
     // triggers auto-negotiation to generate our local *offer*.
@@ -205,6 +226,7 @@ function setupWebRTCPeers(
   }));
 
   unsubs.push(bridge.onRequest("offer-for-answer", async (message: { user: string, offer: string }) => {
+    debugWebRTC(`offer-for-answer from ${short(message.user)}`);
     const pc = createPeerConnection(message.user);
     // Must set the remote offer *before* creating the data channel: node-datachannel
     // auto-negotiates as soon as a channel is added, and does so as a fresh offer
@@ -220,6 +242,7 @@ function setupWebRTCPeers(
   }));
 
   unsubs.push(bridge.onRequest("finish-answer", async (message: { user: string, answer: string }) => {
+    debugWebRTC(`finish-answer from ${short(message.user)}`);
     const peer = connections[message.user];
     if (!peer) throw new Error("Connection doesn't exist");
     peer.conn.setRemoteDescription(message.answer, "answer");
@@ -252,7 +275,11 @@ function setupWebRTCPeers(
       }
     });
 
+    pc.onStateChange((state) => debugWebRTC(`pc ${short(user)} state: ${state}`));
+    pc.onIceStateChange((state) => debugWebRTC(`pc ${short(user)} ice: ${state}`));
+    pc.onGatheringStateChange((state) => debugWebRTC(`pc ${short(user)} gathering: ${state}`));
     pc.onLocalCandidate((candidate, mid) => {
+      debugWebRTC(`local ice for ${short(user)}: ${candidate}`);
       bridge.sendEvent("ice", { ice: { candidate, mid }, user });
     });
 
@@ -289,6 +316,7 @@ function setupWebRTCPeers(
     });
 
     dc.onOpen(() => {
+      debugWebRTC(`data channel to ${short(user)} open`);
       bridge.sendEvent("connect-" + user, true);
       openedUsers.add(user);
       maybeResolve();
@@ -315,25 +343,46 @@ function setupWebRTCPeers(
 
 class ClientPeerRoom implements PeerRoom {
   public hostPeer: WebRTCPeer;
+  private closed = false;
+  private leftUsers = new Set<string>();
   constructor(
     public self: string,
     public users: Array<string>,
     peers: Record<string, Omit<WebRTCPeer, "bridge">>,
     private ws: WebSocket,
   ){
-    const hostPeer = Object.values(peers)[0];
-    if(!hostPeer) throw new Error("Host not found");
+    const [hostId, hostPeer] = Object.entries(peers)[0] ?? [];
+    if(!hostId || !hostPeer) throw new Error("Host not found");
     this.hostPeer = { ...hostPeer, bridge: new WebRTCBridge(hostPeer) };
     this.hostPeer.bridge.onEvent("action", (message: { userId: string, body: any })=>{
       this.onAction.emit(message.userId, message.body);
-    })
+    });
+    // The host relays other clients' disconnects, since we only have a channel
+    // to the host.
+    this.hostPeer.bridge.onEvent("user-left", (message: { userId: string })=>{
+      this.markLeft(message.userId);
+    });
+    onPeerLost(hostPeer, ()=>this.markLeft(hostId));
+    onPeerError(hostPeer, (reason)=>this.markInvalid(`connection to host: ${reason}`));
   }
 
   onAction = createSimpleEmitter<[userId: string, body: any]>()
+  onUserLeave = createSimpleEmitter<[userId: string]>()
+  onRoomInvalid = createSimpleEmitter<[reason: string]>()
+  private markInvalid(reason: string){
+    if(this.closed) return;
+    this.onRoomInvalid.emit(reason);
+  }
+  private markLeft(userId: string){
+    if(this.closed || this.leftUsers.has(userId)) return;
+    this.leftUsers.add(userId);
+    this.onUserLeave.emit(userId);
+  }
   broadcastAction(body: any){
     this.hostPeer.bridge.sendEvent("action", body);
   }
   close(){
+    this.closed = true;
     closePeer(this.hostPeer);
     closeSignalingSocket(this.ws);
     cleanupDataChannelLib();
@@ -342,6 +391,8 @@ class ClientPeerRoom implements PeerRoom {
 
 class HostPeerRoom implements PeerRoom {
   public clientPeers: Record<string, WebRTCPeer>;
+  private closed = false;
+  private leftUsers = new Set<string>();
   constructor(
     public self: string,
     public users: Array<string>,
@@ -355,26 +406,65 @@ class HostPeerRoom implements PeerRoom {
       this.clientPeers[userId] = { ...peer, bridge };
       bridge.onEvent("action", (body: any)=>{
         this.broadcastExternalMessage({ userId, body });
-      })
+      });
+      onPeerLost(peer, ()=>this.markLeft(userId));
+      onPeerError(peer, (reason)=>this.markInvalid(`connection to ${userId}: ${reason}`));
     }
   }
   onAction = createSimpleEmitter<[userId: string, body: any]>()
+  onUserLeave = createSimpleEmitter<[userId: string]>()
+  onRoomInvalid = createSimpleEmitter<[reason: string]>()
+  private markInvalid(reason: string){
+    if(this.closed) return;
+    this.onRoomInvalid.emit(reason);
+  }
+  private markLeft(userId: string){
+    if(this.closed || this.leftUsers.has(userId)) return;
+    this.leftUsers.add(userId);
+    this.onUserLeave.emit(userId);
+    for(const [otherId, peer] of Object.entries(this.clientPeers)){
+      if(otherId === userId || this.leftUsers.has(otherId)) continue;
+      peer.bridge.sendEvent("user-left", { userId });
+    }
+  }
   broadcastAction(body: any){
     this.broadcastExternalMessage({ userId: this.self, body });
   }
   private broadcastExternalMessage(message: { userId: string, body: any }){
     this.onAction.emit(message.userId, message.body);
-    for(const peer of Object.values(this.clientPeers)){
+    for(const [userId, peer] of Object.entries(this.clientPeers)){
+      if(this.leftUsers.has(userId)) continue;
       peer.bridge.sendEvent("action", message);
     }
   }
   close(){
+    this.closed = true;
     for(const peer of Object.values(this.clientPeers)){
       closePeer(peer);
     }
     closeSignalingSocket(this.ws);
     cleanupDataChannelLib();
   }
+}
+
+// Fires once when the remote side is gone: its data channel closed, or the
+// connection failed outright. "disconnected" is skipped on purpose - it can be
+// a brief blip that recovers, and moves on to "failed" when it doesn't.
+function onPeerLost(peer: Omit<WebRTCPeer, "bridge">, cb: () => void){
+  let fired = false;
+  const fire = () => {
+    if(fired) return;
+    fired = true;
+    cb();
+  };
+  peer.datachannel.onClosed(fire);
+  peer.conn.onStateChange((state) => {
+    if(state === "failed" || state === "closed") fire();
+  });
+}
+
+function onPeerError(peer: Omit<WebRTCPeer, "bridge">, cb: (reason: string) => void){
+  peer.datachannel.onError((err) => cb(err));
 }
 
 function closePeer(peer: Omit<WebRTCPeer, "bridge">){

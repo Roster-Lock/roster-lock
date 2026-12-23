@@ -103,9 +103,12 @@ export class RoomEventHandler<T> {
     this.currentState = "waiting";
     const { promise, resolve, reject } = Promise.withResolvers<Record<string, T>>();
     this.promiseHandlers = { resolve, reject };
+    // The caller handles the rejection on `promise` itself; this derived
+    // promise only exists for the cleanup, so it mustn't surface as unhandled
+    // when destroy() rejects a wait nobody is awaiting yet.
     promise.finally(()=>{
       this.clear();
-    });
+    }).catch(()=>{});
     return promise;
   }
   clear(){

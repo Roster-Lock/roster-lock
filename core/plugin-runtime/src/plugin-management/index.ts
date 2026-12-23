@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { importPluginPackage, PluginPackageType } from "./package";
 import { importPluginModule, clearPluginModuleCache } from "./module";
-import { PluginType, PluginTypeMap, validatePluginType } from "./plugin-types";
+import { PluginType, PluginTypeMap, validatePluginType, PLUGIN_TYPES } from "./plugin-types";
 import { fetchOfficialManifest, diffAgainstOfficial, OfficialManifest } from "./official-manifest";
 import { comparePluginsToManifest, PluginMismatch } from "./pinned-manifest";
 import { LocalPluginPackage } from "./local-packages";
+import { z, ZodType } from "zod";
 
 export { DEFAULT_PLUGIN_DIR, DEFAULT_REPO_URL, OFFICIAL_RAW_REPO_URL, manifestUrlFromRepo } from "./constants";
 export * from "./plugin-types";
@@ -27,6 +28,15 @@ type PluginManifest = {
   plugins: PluginEntry[];
 };
 
+const PLUGIN_MANIFEST_SCHEMA: ZodType<PluginManifest> = z.object({
+  plugins: z.array(z.object({
+    package: z.string(),
+    version: z.string(),
+    type: z.enum(Array.from(PLUGIN_TYPES) as Array<PluginType>),
+    priority: z.number(),
+  }))
+})
+
 export function getInstalledPlugins(pluginDir: string): Array<PluginEntry> {
   return readManifest(pluginDir).plugins;
 }
@@ -36,7 +46,12 @@ const manifestPath = (pluginDir: string) => path.join(pluginDir, "plugins.json")
 function readManifest(pluginDir: string): PluginManifest {
   const p = manifestPath(pluginDir);
   if (!existsSync(p)) return { plugins: [] };
-  return JSON.parse(readFileSync(p, "utf-8")) as PluginManifest;
+  const manifest = JSON.parse(readFileSync(p, "utf-8"));
+  const casted = PLUGIN_MANIFEST_SCHEMA.safeParse(manifest)
+  if(!casted.success){
+    throw new Error("Manifest is not structured properly")
+  }
+  return casted.data;
 }
 
 function writeManifest(pluginDir: string, manifest: PluginManifest): void {

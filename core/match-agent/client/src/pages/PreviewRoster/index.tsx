@@ -76,9 +76,9 @@ export function PreviewRosterPage() {
   };
 
   const browseRosterLockFolder = () => pickWith(async () => {
-    const path = await pickFile();
-    if (!path) return null;
-    return { label: path, config: await readRosterLock(settings.url, settings.authCode, path) };
+    const name = await pickFile();
+    if (!name) return null;
+    return { label: name, config: await readRosterLock(settings.url, settings.authCode, name) };
   });
 
   const pickFromDisk = (file: File | undefined) => pickWith(async () => {

@@ -1,35 +1,8 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
-import { HTTPRequestHandler, HTTPError, jsonBody } from "../../utils/http-router";
-import { pickFile, NoFilePickerAvailable } from "../../utils/pick-file";
+import { HTTPRequestHandler, HTTPError } from "../../utils/http-router";
 import { resolveWithinRoot } from "./resolve-within-root";
 import { FileSystemEnv } from "./env";
-
-// Opens a native OS file-picker on match-agent's own host, same reasoning
-// as game-launcher/settings.ts's pickGameLauncherBinaryLocation: a browser
-// <input type="file"> can report a filename but never an absolute
-// filesystem path. Left in place as a convenience for keyboard/mouse
-// players even though pages/PreviewRoster itself now defaults to
-// OnScreenFileDialog (gamepad-reachable, which a native dialog never can
-// be - see docs/decisions, or just GlobalNavContext's own comments).
-// Whatever path this returns still has to pass readRosterLock's own
-// resolveWithinRoot check to actually be read, same as a manually-typed
-// path would.
-export const pickRosterLockFile: HTTPRequestHandler = async function(this: FileSystemEnv, { req, res }){
-  const body = await jsonBody(req).catch(() => ({}));
-  const startPath = typeof body.startPath === "string" ? body.startPath : this.rosterLockFolder;
-
-  let path: string | null;
-  try {
-    path = await pickFile("Roster Lock", ".roster-lock.json", startPath);
-  } catch(e){
-    if(e instanceof NoFilePickerAvailable) throw new HTTPError(400, e.message);
-    throw e;
-  }
-
-  res.writeHead(200, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(path === null ? { cancelled: true } : { path }));
-};
 
 // Reads+parses one roster-lock file. `path` must already have passed
 // resolveWithinRoot. Throws an HTTPError whose message says why the file
@@ -69,12 +42,20 @@ async function loadRosterLockFile(path: string): Promise<Record<string, unknown>
 // disk, for pages/PreviewRoster to open a SelectionBoard against without
 // any matchmaker/room involved at all - the only other way SelectionBoard
 // ever gets a rosterConfig today is via a live bridge.requestSelection
-// (see MatchMakingPage's pendingLightbox). Bounded to this.rosterLockFolder
-// - see resolve-within-root.ts for why.
+// (see MatchMakingPage's pendingLightbox).
+//
+// `:path` is a file name directly inside this.rosterLockFolder - the same
+// `name` listRosterLocks hands back - never an absolute path or anything
+// in a subfolder or a dotfile, matching what listRosterLocks shows.
+// resolveWithinRoot only guarantees "somewhere under the folder" (it
+// allows subfolders), and path-to-regexp decodes the segment so an
+// encoded "/" (%2F) arrives as a real one - hence the name check here.
 export const readRosterLock: HTTPRequestHandler = async function(this: FileSystemEnv, { res }, routeInfo){
-  const requestedPath = routeInfo.url.searchParams.get("path");
-  if(!requestedPath) throw new HTTPError(400, "Missing path query parameter");
-  const parsed = await loadRosterLockFile(resolveWithinRoot(this.rosterLockFolder, requestedPath));
+  const name = routeInfo.params.path;
+  if(!name || name.startsWith(".") || /[\\/]/.test(name)){
+    throw new HTTPError(400, `${JSON.stringify(name)} is not a file name inside the roster-lock folder`);
+  }
+  const parsed = await loadRosterLockFile(resolveWithinRoot(this.rosterLockFolder, pathJoin(this.rosterLockFolder, name)));
   res.writeHead(200, { "Content-Type": "application/json" });
   res.end(JSON.stringify(parsed));
 };

@@ -89,7 +89,7 @@ export function OnScreenFileDialog({ containerRef, backRef, state }: {
     if (!selected) return;
     let cancelled = false;
     setCheck({ status: "checking" });
-    readRosterLock(settings.url, settings.authCode, selected.path)
+    readRosterLock(settings.url, settings.authCode, selected.name)
       .then((config) => { if (!cancelled) setCheck({ status: "valid", config }); })
       .catch((e) => { if (!cancelled) setCheck({ status: "invalid", reason: e.message }); });
     return () => { cancelled = true; };
@@ -164,7 +164,7 @@ export function OnScreenFileDialog({ containerRef, backRef, state }: {
                     <dt>Engine</dt><dd>{check.config.engine?.name} {check.config.engine?.version}</dd>
                     <dt>Rosters</dt><dd>{Object.keys(check.config.rosters ?? {}).length}</dd>
                   </dl>
-                  <button type="button" onClick={() => state.resolve(selected.path)}>Use this file</button>
+                  <button type="button" onClick={() => state.resolve(selected.name)}>Use this file</button>
                 </>
               )}
               {check?.status === "invalid" && (

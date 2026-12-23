@@ -16,7 +16,7 @@ export type InputDevice = "keyboard" | "gamepad";
 
 // The dialog always lists match-agent's configured rosterLockFolder - see
 // OnScreenFileDialog for why there's no way to point it anywhere else.
-export type FileDialogState = { resolve: (path: string | null) => void };
+export type FileDialogState = { resolve: (name: string | null) => void };
 
 // Move (arrow keys / d-pad+stick) isn't offered for rebinding - it's a
 // pair of directions rather than a single press, and every other axis- or
@@ -91,11 +91,10 @@ type GlobalNavContextValue = {
   setKeyboardBinding: (action: NavAction, key: string) => void,
   setGamepadBinding: (action: NavAction, buttonIndex: number) => void,
   resetBindings: () => void,
-  // Opens OnScreenFileDialog and resolves with the picked absolute path,
-  // or null if cancelled - a DOM-rendered alternative to a native OS file
-  // dialog (see pick-file.ts/api/matchAgent's pickRosterLockFile), which a
-  // gamepad has no way to reach at all since it's a window outside the
-  // browser entirely. Promise-based so a caller can just `await` it like
+  // Opens OnScreenFileDialog and resolves with the picked file's name
+  // (inside the roster-lock folder), or null if cancelled - a DOM-rendered
+  // file picker, since a native OS dialog is a window outside the browser
+  // that a gamepad has no way to reach at all. Promise-based so a caller can just `await` it like
   // it would a native picker.
   pickFile: () => Promise<string | null>,
   // Lets a component with its own gamepad/keyboard-driven interaction (the
@@ -237,7 +236,7 @@ export function GlobalNavProvider({ children }: { children: ReactNode }) {
     setMenuOpen(false);
     setOskTarget(null);
     setFileDialog({
-      resolve: (path) => { setFileDialog(null); resolvePromise(path); },
+      resolve: (name) => { setFileDialog(null); resolvePromise(name); },
     });
   });
 

@@ -327,14 +327,12 @@ export async function setInputBindings(
   });
 }
 
-// Opens a native OS file-picker on match-agent's own host (see
-// core/match-agent/src/utils/pick-file.ts for why a browser <input> can't
-// hand back an absolute path) pre-seeded with whatever path is already
-// typed, if any. `cancelled: true` means the user closed the dialog
-// without picking anything; the picker itself may not exist on a
-// headless/remote match-agent, in which case this throws and the caller
-// should fall back to typing the path manually (which, via the on-screen
-// keyboard, is also the only option a gamepad-only player has anyway).
+// Reads+parses a roster-lock config straight off match-agent's own host
+// disk - lets pages/PreviewRoster open a SelectionBoard against a roster
+// lock directly, with no matchmaker/room (and so none of the Docker
+// services/real login flow those need) involved at all. `name` is a file
+// name directly inside the roster-lock folder (RosterLockFileSummary.name),
+// not a path.
 // Mounted outside /v1 (see src/index.ts's startServer) - these don't touch
 // the room protocol, and are bounded to match-agent's configured
 // rosterLockFolder (core/match-agent/src/util-routers/file-system/
@@ -344,26 +342,11 @@ export async function setInputBindings(
 // programmatically, which the native OS dialog this feature replaces
 // never could (it only ever returns one path, chosen through a trusted
 // OS UI - never a general filesystem-browsing capability).
-export async function pickRosterLockFile(
-  matchAgentUrl: string, authCode: string, startPath?: string
-): Promise<{ path: string } | { cancelled: true }> {
-  const res = await matchAgentFetch(matchAgentUrl, authCode, "/util/file-system/roster-lock/pick", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ startPath }),
-  });
-  return res.json();
-}
-
-// Reads+parses a roster-lock config straight off match-agent's own host
-// disk - lets pages/PreviewRoster open a SelectionBoard against a roster
-// lock directly, with no matchmaker/room (and so none of the Docker
-// services/real login flow those need) involved at all.
 export async function readRosterLock(
-  matchAgentUrl: string, authCode: string, path: string
+  matchAgentUrl: string, authCode: string, name: string
 ): Promise<RosterLockV1Config> {
   const res = await matchAgentFetch(
-    matchAgentUrl, authCode, `/util/file-system/roster-lock?path=${encodeURIComponent(path)}`
+    matchAgentUrl, authCode, `/util/file-system/roster-lock/${encodeURIComponent(name)}`
   );
   return res.json();
 }
@@ -378,7 +361,7 @@ export type RosterLockFolderListing = { path: string, files: Array<RosterLockFil
 // each already checked (valid roster lock + its engine, invalid + why, or
 // not .json at all) - backs OnScreenFileDialog's list and engine filter.
 export async function listRosterLocks(matchAgentUrl: string, authCode: string): Promise<RosterLockFolderListing> {
-  const res = await matchAgentFetch(matchAgentUrl, authCode, "/util/file-system/roster-locks");
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/util/file-system/roster-lock");
   return res.json();
 }
 

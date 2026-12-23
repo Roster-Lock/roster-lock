@@ -1,10 +1,8 @@
 import { HTTPRouter } from "../../utils/http-router";
 import { FileSystemEnv } from "./env";
-import { listDirectoryRoute } from "./list";
-import { readRosterLock, pickRosterLockFile, listRosterLocks } from "./roster-lock";
+import { readRosterLock, listRosterLocks } from "./roster-lock";
 
 export * from "./env";
-export * from "./list";
 
 // Mounted directly in src/index.ts's startServer, outside /v1 entirely -
 // unlike handle-room/version-1's routes, these don't touch the room
@@ -16,9 +14,7 @@ export * from "./list";
 export function createFileSystemRouter(rosterLockFolder: string): HTTPRouter {
   const env: FileSystemEnv = { rosterLockFolder };
   const router = new HTTPRouter();
-  router.get("/list", listDirectoryRoute.bind(env));
-  router.get("/roster-lock", readRosterLock.bind(env));
-  router.get("/roster-locks", listRosterLocks.bind(env));
-  router.post("/roster-lock/pick", pickRosterLockFile.bind(env));
+  router.get("/roster-lock", listRosterLocks.bind(env));
+  router.get("/roster-lock/:path", readRosterLock.bind(env));
   return router;
 }

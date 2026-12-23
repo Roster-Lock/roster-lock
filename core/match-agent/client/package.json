@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/match-agent-client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Match-agent's own room/selection/download UI (join settings, room match making, piece selection, download status) - internal to match-agent, not a game-facing client",
   "type": "module",

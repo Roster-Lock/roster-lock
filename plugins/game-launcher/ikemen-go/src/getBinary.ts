@@ -19,6 +19,7 @@ import { isJSONObject, JSON_Object } from "@roster-lock/utils";
 // .tar.gz) without this file growing its own per-format logic.
 import zip from "@roster-lock/dl-archive-zip";
 import { fetchLatestStableRelease } from "./version";
+import { describeFetchError } from "./release";
 import { resolveIkemenBinary } from "./binaryLocation";
 
 // Ikemen's release assets are one zip per platform, filenames shaped
@@ -54,7 +55,9 @@ export function findReleaseAsset(
 }
 
 async function downloadAndExtractZip(url: string, destinationFolder: string): Promise<void> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(5 * 60_000) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(5 * 60_000) }).catch((e) => {
+    throw new Error(`ikemen-go: couldn't download ${url} - ${describeFetchError(e)}`);
+  });
   if(!response.ok || !response.body){
     throw new Error(`ikemen-go: failed to download ${url} (${response.status})`);
   }

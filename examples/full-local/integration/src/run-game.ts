@@ -86,10 +86,12 @@ export async function startMatchAgent(
   processes: ProcessGroup, { port, authCode, folder }: { port: string, authCode: string, folder: string }
 ){
   const pluginFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-plugins-"));
+  // "<pkg>..." builds its workspace dependencies too - each resolves to its
+  // dist/, so building only the top package can run stale dependency code.
   console.log("Building match-agent...");
   const matchAgentUrl = `http://localhost:${port}`;
   const matchAgentBuildExit = await runToCompletion(
-    "build", "pnpm", ["--filter", "@roster-lock/match-agent", "run", "build"], { cwd: REPO_ROOT }
+    "build", "pnpm", ["--filter", "@roster-lock/match-agent...", "run", "build"], { cwd: REPO_ROOT }
   );
   if(matchAgentBuildExit !== 0) throw new Error("Failed to build match-agent");
 
@@ -140,7 +142,7 @@ export async function runPlayers(
 ){
   console.log("Building game-headless...");
   const gameHeadlessBuildExit = await runToCompletion(
-    "build", "pnpm", ["--filter", "@roster-lock/headless-game-example", "run", "build"], { cwd: REPO_ROOT }
+    "build", "pnpm", ["--filter", "@roster-lock/headless-game-example...", "run", "build"], { cwd: REPO_ROOT }
   );
   if(gameHeadlessBuildExit !== 0) throw new Error("Failed to build game-headless");
 

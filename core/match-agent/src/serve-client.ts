@@ -12,7 +12,7 @@ export const CLIENT_DIR = resolve(__dirname, "../client");
 export const CLIENT_DIST_DIR = join(CLIENT_DIR, "dist");
 
 // Routes the client's SPA fallback must not swallow.
-const API_PATHS = ["/v1", "/editor/v1", "/validate-authcode", "/health"];
+const API_PATHS = ["/v1", "/editor/v1", "/util", "/admin", "/validate-authcode", "/health"];
 function isApiPath(pathname: string): boolean {
   return API_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }

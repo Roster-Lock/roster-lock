@@ -2,6 +2,7 @@
 import { RosterLockV1Config, RosterLockPiece } from "@roster-lock/types";
 import { jsonBody, HTTPRequestHandler, HTTPError } from "../../utils/http-router";
 import { V1Env } from "./globals/types";
+import { requireEngineAccess } from "../../authentication";
 import z, { ZodType } from "zod";
 
 import { engineCaster, pieceFileInfoCaster } from "./schema/lock";
@@ -32,6 +33,7 @@ export const getFilesOfAsset: HTTPRequestHandler = async function (this: V1Env, 
     throw new HTTPError(400, "Bad Form", parsedValue.error);
   }
   const { engine, pieceType, piece, assetName } = parsedValue.data;
+  requireEngineAccess(req, engine.name);
   const files = [];
   for await (const filePath of fileDB.getFilesofAsset(
     engine, pieceType, piece, assetName
@@ -60,6 +62,7 @@ export const getPieceFileContents: HTTPRequestHandler = async function (this: V1
     throw new HTTPError(400, "Bad Form", parsedValue.error);
   }
   const { engine, pieceType, piece, filePath } = parsedValue.data;
+  requireEngineAccess(req, engine.name);
   const stream = await fileDB.getPieceFileContents(
     engine, pieceType, piece, filePath
   );

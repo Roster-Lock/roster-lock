@@ -6,24 +6,19 @@ import { mkdir } from "node:fs/promises";
 
 import { PluginManager } from "@roster-lock/plugin-runtime";
 import { MatchAgentServer } from "../../../src/server";
-import { authMiddleware, validateAuthCode } from "../../../src/authentication";
-import { createV1Routers } from "../../../src/handle-room/version-1";
-import { createEditorV1Router } from "../../../src/editor-support";
-import { createFileSystemRouter } from "../../../src/util-routers/file-system";
+import { mountApi } from "../../../src/mount-api";
+import { openGameTokenStore, gameTokensFilePath } from "../../../src/game-tokens/store";
+import { RateLimiter } from "../../../src/game-tokens/rate-limit";
 import { getSQLite3FolderDB } from "../../../src/handle-room/version-1/globals/FolderDB";
 
 // Mirrors the wiring in src/index.ts#startServer, but keeps a handle to the
 // underlying MatchAgentServer/http.Server so tests can bind an ephemeral
 // port and shut the server down - startServer() itself only returns the port.
 export async function startTestServer(
-  folder: string, authCode: string = randomUUID(), pluginDir?: string, rosterLockFolder?: string
+  folder: string, authCode: string = randomUUID(), pluginDir?: string, rosterLockFolder?: string,
+  options: { rateLimiter?: RateLimiter } = {},
 ) {
   const server = new MatchAgentServer();
-  server.httpRouter.get("/", ({ res }) => {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ hello: "world" }));
-  });
-  server.httpRouter.post("/validate-authcode", validateAuthCode(authCode));
 
   const pluginRuntime = await PluginManager.create(pluginDir ?? folder);
   const fileDB = getSQLite3FolderDB(folder, pluginRuntime);
@@ -33,15 +28,17 @@ export async function startTestServer(
   const configFilePath = pathJoin(folder, "match-agent.json");
   const resolvedRosterLockFolder = rosterLockFolder ?? pathJoin(folder, "roster-locks");
   await mkdir(resolvedRosterLockFolder, { recursive: true });
-  const { httpRouter: v1HttpRouter, wsRouter: v1WsRouter, env } = createV1Routers(
-    fileDB, pluginRuntime, configFilePath
-  );
-  server.httpRouter.use("/v1", authMiddleware(authCode), v1HttpRouter);
-  server.wsRouter.use("/v1", authMiddleware(authCode), v1WsRouter);
-  server.httpRouter.use("/editor/v1", authMiddleware(authCode), createEditorV1Router(pluginRuntime, fileDB));
-  server.httpRouter.use(
-    "/util/file-system", authMiddleware(authCode), createFileSystemRouter(resolvedRosterLockFolder)
-  );
+  const gameTokens = openGameTokenStore(gameTokensFilePath(configFilePath));
+  const { env } = mountApi(server, {
+    authCode, fileDB, pluginRuntime, configFilePath,
+    rosterLockFolder: resolvedRosterLockFolder,
+    gameTokens,
+    rateLimiter: options.rateLimiter,
+  });
+  server.httpRouter.get("/", ({ res }) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ hello: "world" }));
+  });
 
   const nodeServer = server.listen(0);
   await once(nodeServer, "listening");
@@ -58,9 +55,13 @@ export async function startTestServer(
     // rather than having to drive a real room negotiation (which needs an
     // actual relay server) just to set up a later request.
     env,
+    gameTokens,
     close(): Promise<void> {
       return new Promise((resolve, reject) => {
-        server.close((err?: Error) => err ? reject(err) : resolve());
+        server.close((err?: Error) => {
+          gameTokens.close();
+          err ? reject(err) : resolve();
+        });
       });
     },
   };

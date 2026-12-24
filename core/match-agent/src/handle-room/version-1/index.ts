@@ -14,6 +14,7 @@ import { IFolderDB, V1Env, ProcessHandleEntry, GameCompletionContext } from "./g
 import { createProcessEvents } from "./globals/types";
 import { PluginManager } from "@roster-lock/plugin-runtime";
 import { syncRelayPlugins, PluginPinOptions } from "./plugin-pin";
+import { gameTokenSelf } from "../../game-tokens/router";
 
 export const createV1Routers = (
   fileDB: IFolderDB, pluginRuntime: PluginManager, configFilePath: string,
@@ -26,34 +27,43 @@ export const createV1Routers = (
     fileDB, pluginRuntime, configFilePath, processHandles, gameCompletionContext, processEvents,
     pluginPin,
   };
-  const httpRouter = new HTTPRouter();
-  const wsRouter = new WebSocketRouter()
+  // Split by who may call them: game routes take the auth code or a game
+  // token (each checks the token's engine via requireEngineAccess); admin
+  // routes take the auth code only. Mount game routers first - a game token
+  // that misses every game route falls through to the admin gate and gets a
+  // 403, so anything not listed here is admin-only by default.
+  const gameHttpRouter = new HTTPRouter();
+  const gameWsRouter = new WebSocketRouter();
+  const adminHttpRouter = new HTTPRouter();
+  const adminWsRouter = new WebSocketRouter();
 
-  httpRouter.post("/sync-dl", httpHandler.bind(env));
-  httpRouter.post("/plugins/sync-relay", syncRelayPlugins.bind(env));
-  httpRouter.put("/piece", ensurePieceDownloaded.bind(env))
-  httpRouter.post("/piece/asset-files", getFilesOfAsset.bind(env));
-  httpRouter.post("/piece/file-contents", getPieceFileContents.bind(env));
-  httpRouter.query("/piece/list-downloaded/direct", listDownloadedPiecesDirect.bind(env));
-  httpRouter.get("/piece/sort-list/available", listAvailableSortPlugins.bind(env));
-  httpRouter.post("/piece/sort-list/plugin/:pluginName", sortListPlugin.bind(env));
-  httpRouter.post("/game-complete", gameComplete.bind(env));
-  httpRouter.get("/input-bindings", getInputBindingsRoute.bind(env));
-  httpRouter.put("/input-bindings", setInputBindingsRoute.bind(env));
-  httpRouter.use("/game-launcher", createGameLauncherRouter(env));
+  gameHttpRouter.get("/game-token/self", gameTokenSelf);
+  gameHttpRouter.post("/sync-dl", httpHandler.bind(env));
+  gameHttpRouter.put("/piece", ensurePieceDownloaded.bind(env))
+  gameHttpRouter.post("/piece/asset-files", getFilesOfAsset.bind(env));
+  gameHttpRouter.post("/piece/file-contents", getPieceFileContents.bind(env));
+  gameHttpRouter.query("/piece/list-downloaded/direct", listDownloadedPiecesDirect.bind(env));
+  gameWsRouter.mount("/sync-dl", wsHandler.bind(env));
+  gameWsRouter.mount("/piece/ensure", ensurePieceDownloadedWs.bind(env));
 
-  wsRouter.mount("/sync-dl", wsHandler.bind(env));
-  wsRouter.mount("/piece/ensure", ensurePieceDownloadedWs.bind(env));
+  adminHttpRouter.post("/plugins/sync-relay", syncRelayPlugins.bind(env));
+  // sort-list and game-complete are still WIP - admin-only until decided.
+  adminHttpRouter.get("/piece/sort-list/available", listAvailableSortPlugins.bind(env));
+  adminHttpRouter.post("/piece/sort-list/plugin/:pluginName", sortListPlugin.bind(env));
+  adminHttpRouter.post("/game-complete", gameComplete.bind(env));
+  adminHttpRouter.get("/input-bindings", getInputBindingsRoute.bind(env));
+  adminHttpRouter.put("/input-bindings", setInputBindingsRoute.bind(env));
+  adminHttpRouter.use("/game-launcher", createGameLauncherRouter(env));
   // WS counterpart to /game-launcher/processes above - pushes the same
   // listGameProcesses snapshot on every connect and again whenever it
   // changes, so a client (e.g. match-agent-client's Game page) doesn't have
   // to poll the HTTP route for status.
-  wsRouter.mount("/game-launcher/processes", gameProcessesWs.bind(env));
+  adminWsRouter.mount("/game-launcher/processes", gameProcessesWs.bind(env));
 
   // env is returned alongside the routers (not just used to bind them) so a
   // caller - e.g. a test - can seed/inspect in-memory state like
   // gameCompletionContext directly, without needing a real relay server to
   // drive the room negotiation that would otherwise populate it.
-  return { httpRouter, wsRouter, env };
+  return { gameHttpRouter, gameWsRouter, adminHttpRouter, adminWsRouter, env };
 }
 

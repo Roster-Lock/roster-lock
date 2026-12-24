@@ -9,15 +9,14 @@ import { AddressInfo } from "node:net";
 import {
   CONFIG_FILE_NAME, DEFAULT_MATCH_CONIFG, getConfig, setConfig, configExists, resolveConfigFolders, findConfigFile,
 } from "./config";
-import { generateAuthCode, authMiddleware, validateAuthCode } from "./authentication";
-import { corsMiddleware } from "./cors";
-import { createEditorV1Router } from "./editor-support";
+import { generateAuthCode } from "./authentication";
 import { MatchAgentServer } from "./server";
+import { mountApi } from "./mount-api";
+import { LOOPBACK_BIND_HOST } from "./loopback";
+import { openGameTokenStore, gameTokensFilePath } from "./game-tokens/store";
 import { createDevClientHandler, createStaticClientHandler } from "./serve-client";
 import { program, Command } from "commander";
-import { createV1Routers } from "./handle-room/version-1";
 import { getSQLite3FolderDB } from "./handle-room/version-1/globals/FolderDB";
-import { createFileSystemRouter } from "./util-routers/file-system";
 import {
   PluginManager, createPluginCommands, syncPluginsToOfficialManifest, DEFAULT_REPO_URL, manifestUrlFromRepo,
   resolveLocalPluginSync,
@@ -319,9 +318,11 @@ export async function startServer(
   if(options.binarySync) await syncGameLauncherBinaries(pluginRuntime, fileDB);
 
   const server = new MatchAgentServer();
-  // "{/*path}" = path-to-regexp v8 catch-all; a bare "/" only matches the
-  // root exactly, which would skip CORS on every real route.
-  server.httpRouter.use("{/*path}", corsMiddleware);
+  mountApi(server, {
+    authCode, fileDB, pluginRuntime, configFilePath,
+    rosterLockFolder,
+    gameTokens: openGameTokenStore(gameTokensFilePath(configFilePath)),
+  });
   server.httpRouter.get("/health", ({ res })=>{
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({
@@ -329,23 +330,6 @@ export async function startServer(
       "whoami": "A Roster-Lock Match Agent"
     }));
   });
-  server.httpRouter.post("/validate-authcode", validateAuthCode(authCode));
-
-  const { httpRouter: v1HttpRouter, wsRouter: v1WsRouter } = createV1Routers(
-    fileDB, pluginRuntime, configFilePath
-  );
-  server.httpRouter.use("/v1", authMiddleware(authCode), v1HttpRouter);
-  server.wsRouter.use("/v1", authMiddleware(authCode), v1WsRouter);
-
-  // Config-editor support lives on its own version axis (/editor/v1) so the
-  // room protocol (/v1) can move to /v2 without dragging the editor API along.
-  server.httpRouter.use("/editor/v1", authMiddleware(authCode), createEditorV1Router(pluginRuntime, fileDB));
-
-  // Outside /v1 entirely, same reasoning as /editor/v1 - this doesn't
-  // touch the room protocol at all, and is bounded to rosterLockFolder
-  // (see util-routers/file-system/resolve-within-root.ts), not anything
-  // else match-agent's host filesystem happens to have.
-  server.httpRouter.use("/util/file-system", authMiddleware(authCode), createFileSystemRouter(rosterLockFolder));
 
   // Mounted last so it only ever sees requests the routes above didn't
   // claim - match-agent-client stays Vite's, this just puts it behind the
@@ -357,7 +341,9 @@ export async function startServer(
   server.httpRouter.all("{/*path}", options.dev ? createDevClientHandler() : createStaticClientHandler());
 
   return new Promise<number>((resolve, reject) => {
-    const httpServer = server.listen(port, () => {
+    // Loopback only - games and match-agent-client all run on this computer,
+    // and nothing else on the network should reach it (see loopback.ts).
+    const httpServer = server.listen({ port, host: LOOPBACK_BIND_HOST }, () => {
       const boundPort = (httpServer.address() as AddressInfo).port;
       console.log(`match-agent listening on port ${boundPort}`);
       resolve(boundPort);

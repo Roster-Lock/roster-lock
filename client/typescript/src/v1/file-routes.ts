@@ -31,12 +31,12 @@ export async function getPieceAssetFiles(
     piece,
     assetName,
   }: ( GetPieceInfo & { assetName: string }),
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ){
   if(version !== 1) throw new Error(`Unsupported Version ${version}`);
   const url = new URL("/v1/piece/asset-files", matchAgentUrl);
-  const response = await runFetch(matchAgentAuth, url, {
+  const response = await runFetch(gameToken, url, {
     method: "POST",
     body: {
       engine, pieceType, piece, assetName
@@ -62,12 +62,12 @@ export async function getPieceFileContents(
     piece,
     filePath,
   }: ( GetPieceInfo & { filePath: string }),
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ){
   if(version !== 1) throw new Error(`Unsupported Version ${version}`);
   const url = new URL("/v1/piece/file-contents", matchAgentUrl);
-  return runFetch(matchAgentAuth, url.href, {
+  return runFetch(gameToken, url.href, {
     method: "POST",
     body: {
       engine, pieceType, piece, filePath

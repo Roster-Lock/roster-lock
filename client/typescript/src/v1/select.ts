@@ -18,12 +18,12 @@ export async function ensurePieceDownloaded(
     pieceType,
     piece,
   }: GetPieceInfo,
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ){
   if(version !== 1) throw new Error(`Unsupported Version ${version}`);
   const url = new URL("/v1/piece", matchAgentUrl);
-  const response = await runFetch(matchAgentAuth, url, {
+  const response = await runFetch(gameToken, url, {
     method: "PUT",
     body: {
       engine, pieceType, piece
@@ -40,7 +40,7 @@ export async function ensurePieceDownloadedOverWebSocket(
     pieceType,
     piece,
   }: GetPieceInfo,
-  matchAgentAuth: string,
+  gameToken: string,
   onProgress?: (update: RosterLockDownloadUpdate) => void,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ){
@@ -50,7 +50,7 @@ export async function ensurePieceDownloadedOverWebSocket(
     throw new Error("Expecting The match agent url to be http or https");
   }
   url.protocol = url.protocol === "https:" ? "wss:" : "ws";
-  url.searchParams.set("authorization", matchAgentAuth);
+  url.searchParams.set("authorization", gameToken);
 
   const ws = new WebSocket(url.href);
   const bridge = new MessageBridge((message)=>ws.send(JSON.stringify(message)));
@@ -85,7 +85,7 @@ export async function listDownloadedPiecesFromConfig(
     version, rosterConfig, pieceType
   }: ListPiecesConfig,
   pagination: { page: number, limit: number },
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ){
   if(version !== 1) throw new Error(`Unsupported Version ${version}`);
@@ -100,7 +100,7 @@ export async function listDownloadedPiecesFromConfig(
       logicIds: roster.map((piece)=>(piece.version.logic)),
     },
     pagination,
-    matchAgentAuth,
+    gameToken,
     matchAgentUrl,
   );
 }
@@ -117,7 +117,7 @@ export async function listDownloadedPiecesDirect(
     version, engineName, pieceType, logicIds
   }: ListPiecesDirect,
   { page, limit }: { page: number, limit: number },
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ){
   if(version !== 1) throw new Error(`Unsupported Version ${version}`);
@@ -125,7 +125,7 @@ export async function listDownloadedPiecesDirect(
   url.searchParams.set("page", page.toString());
   url.searchParams.set("limit", limit.toString());
 
-  const response = await runFetch(matchAgentAuth, url, {
+  const response = await runFetch(gameToken, url, {
     method: "QUERY",
     body: {
       engineName, pieceType, logicIds

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/dl-protocol-torrent",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Handle downloading over torrent",
   "repository": {
     "type": "git",

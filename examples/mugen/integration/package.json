@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/mugen-integration",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Orchestrates the mugen example end-to-end: docker services, titled-room/relay/coordinator admin setup, match-agent, and two simulated players launching real Ikemen GO processes",
   "license": "JSON",

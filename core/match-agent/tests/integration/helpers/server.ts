@@ -33,12 +33,8 @@ export async function startTestServer(
   const configFilePath = pathJoin(folder, "match-agent.json");
   const resolvedRosterLockFolder = rosterLockFolder ?? pathJoin(folder, "roster-locks");
   await mkdir(resolvedRosterLockFolder, { recursive: true });
-  // port isn't known until the ephemeral listen() below resolves - getPort()
-  // is only ever called from a request handler, by which point `port` has
-  // already been assigned.
-  let port = 0;
   const { httpRouter: v1HttpRouter, wsRouter: v1WsRouter, env } = createV1Routers(
-    fileDB, pluginRuntime, { authCode, getPort: () => port }, configFilePath
+    fileDB, pluginRuntime, configFilePath
   );
   server.httpRouter.use("/v1", authMiddleware(authCode), v1HttpRouter);
   server.wsRouter.use("/v1", authMiddleware(authCode), v1WsRouter);
@@ -49,7 +45,7 @@ export async function startTestServer(
 
   const nodeServer = server.listen(0);
   await once(nodeServer, "listening");
-  ({ port } = nodeServer.address() as AddressInfo);
+  const { port } = nodeServer.address() as AddressInfo;
 
   return {
     authCode,

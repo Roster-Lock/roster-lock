@@ -5,15 +5,6 @@ import { IFolderDB } from "./FolderDB";
 import { PluginManager } from "@roster-lock/plugin-runtime";
 import { GameEndedResult, GameProcessHandle, HandleFullSelectionArg } from "@roster-lock/types";
 
-// Known upfront (CLI --port) rather than read off a listening socket, so it's
-// a plain value in the common case - getPort() only needs to be lazy for
-// tests that bind an ephemeral port (0) and only learn the real one after
-// server.listen() resolves.
-export type MatchAgentSelfInfo = {
-  authCode: string,
-  getPort: () => number,
-}
-
 // pluginName is kept alongside the handle (not just the handleId key) so a
 // process can be listed/identified without a caller having to already know
 // which plugin started it - see game-launcher/process.ts's listGameProcesses.
@@ -52,7 +43,6 @@ export type V1Env = {
   // the official repo and npm unless a test overrides them (see plugin-pin.ts).
   pluginPin: PluginPinOptions,
   pluginRuntime: PluginManager,
-  matchAgent: MatchAgentSelfInfo,
   // The same config file findConfigFile() resolved at startup (see
   // ../../../config/findFile.ts) - carried here so routes can read/write
   // sibling files that should travel with it (e.g. input-bindings.ts),

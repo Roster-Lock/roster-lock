@@ -190,10 +190,6 @@ export type StartGameArgs<T> = {
   allMachines: Array<RoomMachine>,
   selectionResult: RosterLockV1SyncDLResult,
   rosterConfig: RosterLockV1Config,
-  // Lets a plugin without direct filesystem access to the downloaded pieces
-  // (selectionResult.downloadResults[...].folder assumes it's running on the
-  // same machine as match-agent) pull file contents over HTTP instead.
-  matchAgent: { port: number, authCode: string },
   // Room-shared settings every participant agreed to at room-creation time
   // (e.g. team mode, round time). Validated against gameConfigSchema.
   gameConfig: T,

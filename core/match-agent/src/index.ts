@@ -312,9 +312,6 @@ export async function startServer(
   port: number, authCode: string, pluginFolder: string, piecesFolder: string, rosterLockFolder: string,
   configFilePath: string, options: { dev?: boolean, binarySync?: boolean } = {}
 ): Promise<number> {
-  // With port 0 the OS picks the port, so routes ask for it lazily and get
-  // the real one once listening.
-  let boundPort = port;
   const pluginRuntime = await PluginManager.create(pluginFolder);
   const fileDB = getSQLite3FolderDB(piecesFolder, pluginRuntime);
   // After plugin sync (in `listen`) and before listening, so no room can
@@ -335,7 +332,7 @@ export async function startServer(
   server.httpRouter.post("/validate-authcode", validateAuthCode(authCode));
 
   const { httpRouter: v1HttpRouter, wsRouter: v1WsRouter } = createV1Routers(
-    fileDB, pluginRuntime, { authCode, getPort: () => boundPort }, configFilePath
+    fileDB, pluginRuntime, configFilePath
   );
   server.httpRouter.use("/v1", authMiddleware(authCode), v1HttpRouter);
   server.wsRouter.use("/v1", authMiddleware(authCode), v1WsRouter);
@@ -361,7 +358,7 @@ export async function startServer(
 
   return new Promise<number>((resolve, reject) => {
     const httpServer = server.listen(port, () => {
-      boundPort = (httpServer.address() as AddressInfo).port;
+      const boundPort = (httpServer.address() as AddressInfo).port;
       console.log(`match-agent listening on port ${boundPort}`);
       resolve(boundPort);
     });

@@ -10,20 +10,20 @@ import { listAvailableSortPlugins, sortListPlugin, gameComplete } from "./piece-
 import { createGameLauncherRouter } from "./game-launcher/router";
 import { gameProcessesWs } from "./game-launcher/process";
 import { getInputBindingsRoute, setInputBindingsRoute } from "./input-bindings";
-import { IFolderDB, V1Env, MatchAgentSelfInfo, ProcessHandleEntry, GameCompletionContext } from "./globals";
+import { IFolderDB, V1Env, ProcessHandleEntry, GameCompletionContext } from "./globals";
 import { createProcessEvents } from "./globals/types";
 import { PluginManager } from "@roster-lock/plugin-runtime";
 import { syncRelayPlugins, PluginPinOptions } from "./plugin-pin";
 
 export const createV1Routers = (
-  fileDB: IFolderDB, pluginRuntime: PluginManager, matchAgent: MatchAgentSelfInfo, configFilePath: string,
+  fileDB: IFolderDB, pluginRuntime: PluginManager, configFilePath: string,
   pluginPin: PluginPinOptions = {},
 )=>{
   const processHandles = new Map<string, ProcessHandleEntry>();
   const gameCompletionContext = new Map<string, GameCompletionContext>();
   const processEvents = createProcessEvents();
   const env: V1Env = {
-    fileDB, pluginRuntime, matchAgent, configFilePath, processHandles, gameCompletionContext, processEvents,
+    fileDB, pluginRuntime, configFilePath, processHandles, gameCompletionContext, processEvents,
     pluginPin,
   };
   const httpRouter = new HTTPRouter();

@@ -10,6 +10,7 @@
  */
 import * as os from "os";
 import * as path from "path";
+import { readFile } from "fs/promises";
 import { ChildProcess } from "child_process";
 import { ProcessGroup, runToCompletion, waitForExit, waitForHttpOk } from "./lib/process-utils";
 import { loadEnvVars } from "./lib/env";
@@ -115,6 +116,22 @@ export async function startMatchAgent(
   await installRequiredPlugins({ port, authCode });
 }
 
+// Players are games, so they get a game token - piece/sync routes for the
+// roster's engine only - never the auth code. Created through the admin route
+// (with the auth code) the same way match-agent-client's Game Tokens page
+// does. No origin: game-headless is a native client (no Origin header).
+async function createPlayerGameToken({ port, authCode }: { port: string, authCode: string }): Promise<string> {
+  const rosterConfig = JSON.parse(await readFile(ROSTER_LOCK_CONFIG_PATH, "utf8"));
+  const res = await fetch(`http://localhost:${port}/admin/game-tokens`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${authCode}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "full-local integration players", engine: rosterConfig.engine.name }),
+  });
+  if(!res.ok) throw new Error(`Creating a game token failed (${res.status}): ${await res.text()}`);
+  const { token } = await res.json() as { token: string };
+  return token;
+}
+
 export async function runPlayers(
   processes: ProcessGroup,
   numPlayers: number,
@@ -126,6 +143,8 @@ export async function runPlayers(
     "build", "pnpm", ["--filter", "@roster-lock/headless-game-example", "run", "build"], { cwd: REPO_ROOT }
   );
   if(gameHeadlessBuildExit !== 0) throw new Error("Failed to build game-headless");
+
+  const gameToken = await createPlayerGameToken(matchAgentConfig);
 
   console.log(`Starting ${numPlayers} game-headless instances...`);
   const gameHeadlessEntry = path.join(FULL_LOCAL_DIR, "game/game-headless/dist/index.js");
@@ -139,7 +158,7 @@ export async function runPlayers(
         PUBLIC_RELAY_SERVER_URL: urls.relayRoom,
         PUBLIC_MATCHMAKER_URL: urls.matchmaker,
         GAME_SERVER: gameServerWsUrl,
-        MATCH_AGENT_AUTH: matchAgentConfig.authCode,
+        MATCH_AGENT_GAME_TOKEN: gameToken,
         MATCH_AGENT_URL: `http://localhost:${matchAgentConfig.port}`,
         MATCH_LOCK_CONFIG_PATH: ROSTER_LOCK_CONFIG_PATH,
         DISPLAY_NAME: `Player-${i}`,

@@ -6,7 +6,7 @@ members = ["core", "plugins", "full", "c"]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
-repository = "https://github.com/formula1/roster-lock"
+repository = "https://github.com/Roster-Lock/roster-lock"
 publish = false
 
 [workspace.dependencies]

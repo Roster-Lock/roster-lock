@@ -4,7 +4,7 @@
   "description": "The wire protocol between the direct-IP coordinator (@roster-lock/direct-ip-coordinator-server) and its client (@roster-lock/direct-ip-coordinator): message paths, their values, and the signed connection URL. No dependencies.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/formula1/roster-lock.git",
+    "url": "git+https://github.com/Roster-Lock/roster-lock.git",
     "directory": "services/direct-ip-coordinator/types"
   },
   "license": "JSON",

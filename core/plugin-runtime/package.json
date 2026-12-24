@@ -1,10 +1,10 @@
 {
   "name": "@roster-lock/plugin-runtime",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Uses external plugins to run untrusted script lanuages and download protocols",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/formula1/roster-lock.git",
+    "url": "git+https://github.com/Roster-Lock/roster-lock.git",
     "directory": "core/plugin-runtime"
   },
   "license": "JSON",

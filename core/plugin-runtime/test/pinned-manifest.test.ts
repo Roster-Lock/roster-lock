@@ -19,7 +19,7 @@ const STALE_COMMIT = 'f'.repeat(40);
 
 const CURRENT_PLUGINS = { '@roster-lock/untrusted-lua': { version: '1.1.0' }, '@roster-lock/dl-protocol-http': { version: '1.0.0' } };
 
-// A stand-in for raw.githubusercontent.com/formula1/roster-lock: serves
+// A stand-in for raw.githubusercontent.com/Roster-Lock/roster-lock: serves
 // /<ref>/plugin-manifest.json from this table and counts requests.
 const files: Record<string, unknown> = {
   [COMMIT]: { plugins: CURRENT_PLUGINS },

@@ -7,13 +7,13 @@
     "roster-lock",
     "game"
   ],
-  "homepage": "https://github.com/formula1/roster-lock#readme",
+  "homepage": "https://github.com/Roster-Lock/roster-lock#readme",
   "bugs": {
-    "url": "https://github.com/formula1/roster-lock/issues"
+    "url": "https://github.com/Roster-Lock/roster-lock/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/formula1/roster-lock.git"
+    "url": "git+https://github.com/Roster-Lock/roster-lock.git"
   },
   "license": "JSON",
   "author": "Sam Tobia",

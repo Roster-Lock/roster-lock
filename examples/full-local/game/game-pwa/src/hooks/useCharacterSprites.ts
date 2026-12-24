@@ -31,8 +31,8 @@ export function useCharacterSprites(rosterConfig: RosterLockV1Config, characterI
 
       const info = { version: 1 as const, engine: rosterConfig.engine, pieceType: "character", piece };
       Promise.all([
-        getPieceFileBlob({ ...info, filePath: FRONT_FILE }, matchAgent.authCode, matchAgent.url).catch(() => null),
-        getPieceFileBlob({ ...info, filePath: BACK_FILE }, matchAgent.authCode, matchAgent.url).catch(() => null),
+        getPieceFileBlob({ ...info, filePath: FRONT_FILE }, matchAgent.gameToken, matchAgent.url).catch(() => null),
+        getPieceFileBlob({ ...info, filePath: BACK_FILE }, matchAgent.gameToken, matchAgent.url).catch(() => null),
       ]).then(([frontUrl, backUrl]) => {
         setSprites((prev) => ({ ...prev, [piece.id]: { frontUrl, backUrl } }));
       });

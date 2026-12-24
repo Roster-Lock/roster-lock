@@ -14,7 +14,7 @@ const DEFAULTS = {
 export type HeadlessOptions = {
   configPath: string,
   matchAgentUrl: string,
-  matchAgentAuth: string,
+  gameToken: string,
   relayUrl: string,
   matchmakerUrl: string,
   gameServer: URL,
@@ -26,7 +26,7 @@ type RawOptions = {
   config: string,
   matchAgentUrl?: string,
   matchAgentPort?: number,
-  matchAgentAuth: string,
+  gameToken: string,
   relayUrl: string,
   matchmakerUrl: string,
   gameServer: URL,
@@ -84,8 +84,8 @@ export function createProgram(onRun: (options: HeadlessOptions) => Promise<void>
         .argParser(parseHttpUrl)
     )
     .addOption(
-      new Option("-a, --match-agent-auth <code>", "the match agent's auth code")
-        .env("MATCH_AGENT_AUTH")
+      new Option("-a, --game-token <token>", "a game token for this engine, from match-agent's Game Tokens page")
+        .env("MATCH_AGENT_GAME_TOKEN")
         .makeOptionMandatory()
     )
     .addOption(
@@ -113,7 +113,7 @@ export function createProgram(onRun: (options: HeadlessOptions) => Promise<void>
         configPath: raw.config,
         matchAgentUrl: raw.matchAgentUrl
           ?? `http://localhost:${raw.matchAgentPort ?? DEFAULT_MATCH_AGENT_PORT}`,
-        matchAgentAuth: raw.matchAgentAuth,
+        gameToken: raw.gameToken,
         relayUrl: raw.relayUrl,
         matchmakerUrl: raw.matchmakerUrl,
         gameServer: raw.gameServer,

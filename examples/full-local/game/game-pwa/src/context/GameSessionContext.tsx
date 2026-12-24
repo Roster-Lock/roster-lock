@@ -8,7 +8,9 @@ import { generateKeyPair, UserKeyPair } from "@roster-lock/ts-client";
 
 export type MatchAgentConnection = {
   url: string;
-  authCode: string;
+  // A game token from match-agent's Game Tokens page (engine
+  // "full-local-battle", website = this PWA's origin) - never the auth code.
+  gameToken: string;
   // The matchmaking and game-coordinator services are separate from the match
   // agent (game-headless reads them from distinct PUBLIC_MATCHMAKER_URL /
   // GAME_SERVER env vars) - kept alongside the match agent fields here since
@@ -43,7 +45,7 @@ function defaultMatchAgentUrl(): string {
 // anything else.
 export const DEFAULT_MATCH_AGENT_CONNECTION: MatchAgentConnection = {
   url: defaultMatchAgentUrl(),
-  authCode: "",
+  gameToken: "",
   matchmakerUrl: "http://localhost:7344",
   gameCoordinatorUrl: "http://localhost:7345",
 };
@@ -98,7 +100,12 @@ function loadPersisted(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { matchAgent: null, user: null };
-    return JSON.parse(raw) as PersistedState;
+    const parsed = JSON.parse(raw) as PersistedState;
+    if (!parsed.matchAgent) return parsed;
+    // Older saves held the match agent's auth code instead of a game token -
+    // drop it rather than send it anywhere.
+    const { authCode: _dropped, ...matchAgent } = parsed.matchAgent as MatchAgentConnection & { authCode?: string };
+    return { ...parsed, matchAgent: { ...matchAgent, gameToken: matchAgent.gameToken ?? "" } };
   } catch {
     return { matchAgent: null, user: null };
   }
@@ -127,10 +134,10 @@ applyQueryOverride();
 
 type GameSessionContextType = {
   matchAgent: MatchAgentConnection;
-  // True only once the current matchAgent settings have been validated
-  // against the match agent's /validate-authcode this session - deliberately
-  // not persisted, so a stale/rotated auth code always gets re-checked on
-  // load instead of trusting whatever was saved last time.
+  // True only once the current matchAgent settings have been checked against
+  // the match agent's /v1/game-token/self this session - deliberately not
+  // persisted, so a revoked/expired token always gets re-checked on load
+  // instead of trusting whatever was saved last time.
   connected: boolean;
   user: CurrentUser | null;
   rosterConfig: RosterLockV1Config | null;
@@ -140,8 +147,8 @@ type GameSessionContextType = {
   users: Array<RoomUser> | null;
   gameSummary: GameSummary | null;
 
-  // Persists connection settings (URLs + auth code) without asserting
-  // they've been validated - use `connect` once validateAuthCode succeeds.
+  // Persists connection settings (URLs + game token) without asserting
+  // they've been validated - use `connect` once getGameTokenInfo succeeds.
   updateSettings: (settings: MatchAgentConnection) => void;
   connect: (displayName: string) => Promise<void>;
   setRosterConfig: (config: RosterLockV1Config) => void;

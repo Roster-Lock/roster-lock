@@ -31,7 +31,7 @@ export function usePieceMedia(
       started.current.add(piece.id);
 
       const info = { version: 1 as const, engine, pieceType, piece };
-      getPieceFileBlob({ ...info, filePath: PORTRAIT_FILE }, matchAgent.authCode, matchAgent.url)
+      getPieceFileBlob({ ...info, filePath: PORTRAIT_FILE }, matchAgent.gameToken, matchAgent.url)
         .catch(() => null)
         .then((portraitUrl) => {
           if (!portraitUrl) return;

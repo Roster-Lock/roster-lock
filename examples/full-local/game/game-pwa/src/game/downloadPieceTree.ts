@@ -22,7 +22,7 @@ export function downloadPieceTree(
 
   const download = ensurePieceDownloaded(
     { version: 1, engine: rosterConfig.engine, pieceType, piece },
-    matchAgent.authCode,
+    matchAgent.gameToken,
     matchAgent.url,
   ).then(() => {});
 

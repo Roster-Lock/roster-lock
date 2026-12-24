@@ -24,12 +24,12 @@ export async function runSteps(
       rosterConfig,
       playerSelections: { 0: selection },
     },
-    options.matchAgentAuth,
+    options.gameToken,
     options.matchAgentUrl,
   );
   return runGame(user, match, users, gameResult, {
     rosterConfig,
-    matchAgentAuth: options.matchAgentAuth,
+    gameToken: options.gameToken,
     matchAgentUrl: options.matchAgentUrl,
   }, options.gameServer);
 }

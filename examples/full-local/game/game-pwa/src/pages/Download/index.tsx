@@ -67,7 +67,7 @@ export function DownloadScreen() {
       getMachines({ machine: request.machine, relay: request.relay }),
       syncDownloadOverWebSocket(
         request,
-        matchAgent.authCode,
+        matchAgent.gameToken,
         {
           onState: (state) => setRoomState(state),
           onDownloadProgress: (update) => {

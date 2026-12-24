@@ -5,13 +5,13 @@ import {
 
 export async function relayAndDownload(
   request: RosterLockV1SyncDLRequestUserToClient,
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string,
 ){
 
   const [users, gameResult] = await Promise.all([
     getMachines(request),
-    syncDownloadOverHTTP(request, matchAgentAuth, matchAgentUrl),
+    syncDownloadOverHTTP(request, gameToken, matchAgentUrl),
   ]);
 
   return { users, gameResult };

@@ -37,7 +37,7 @@ export function useStageBackground(
     if (!piece) return;
 
     const info = { version: 1 as const, engine: rosterConfig.engine, pieceType: "stage", piece };
-    getPieceFileBlob({ ...info, filePath: BACKGROUND_FILE }, matchAgent.authCode, matchAgent.url)
+    getPieceFileBlob({ ...info, filePath: BACKGROUND_FILE }, matchAgent.gameToken, matchAgent.url)
       .catch(() => null)
       .then(setBackgroundUrl);
   }, [matchAgent, rosterConfig, stagePieceId]);

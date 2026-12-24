@@ -18,7 +18,7 @@ export function useDownloadedPieces(rosterConfig: RosterLockV1Config, pieceType:
     const items = await listDownloadedPiecesFromConfig(
       { version: 1, rosterConfig, pieceType },
       { page: 1, limit: 200 },
-      matchAgent.authCode,
+      matchAgent.gameToken,
       matchAgent.url,
     );
     return new Set(items.map((i) => `${i.version.logic}:${i.version.media}`));

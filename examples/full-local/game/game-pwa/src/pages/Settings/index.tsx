@@ -8,14 +8,14 @@ export function SettingsScreen() {
   const { matchAgent, updateSettings } = useGameSession();
 
   const [url, setUrl] = useState(matchAgent.url);
-  const [authCode, setAuthCode] = useState(matchAgent.authCode);
-  const [showAuthCode, setShowAuthCode] = useState(false);
+  const [gameToken, setGameToken] = useState(matchAgent.gameToken);
+  const [showGameToken, setShowGameToken] = useState(false);
   const [matchmakerUrl, setMatchmakerUrl] = useState(matchAgent.matchmakerUrl);
   const [gameCoordinatorUrl, setGameCoordinatorUrl] = useState(matchAgent.gameCoordinatorUrl);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    updateSettings({ url, authCode, matchmakerUrl, gameCoordinatorUrl });
+    updateSettings({ url, gameToken, matchmakerUrl, gameCoordinatorUrl });
     navigate("/connect");
   }
 
@@ -29,21 +29,21 @@ export function SettingsScreen() {
       <form onSubmit={handleSubmit}>
         <MatchAgentUrlFields url={url} onChange={setUrl} />
 
-        <label htmlFor="authCode">Auth Code</label>
+        <label htmlFor="gameToken">Game Token</label>
         <div className="input-with-toggle">
           <input
-            id="authCode"
-            type={showAuthCode ? "text" : "password"}
-            value={authCode}
-            onChange={(e) => setAuthCode(e.target.value)}
+            id="gameToken"
+            type={showGameToken ? "text" : "password"}
+            value={gameToken}
+            onChange={(e) => setGameToken(e.target.value)}
           />
-          <button type="button" className="secondary" onClick={() => setShowAuthCode((v) => !v)}>
-            {showAuthCode ? "Hide" : "Show"}
+          <button type="button" className="secondary" onClick={() => setShowGameToken((v) => !v)}>
+            {showGameToken ? "Hide" : "Show"}
           </button>
         </div>
         <p className="status">
-          This grants full access to the match agent's pieces and match history - only enter it here if you trust
-          this site.
+          Create one on your match agent's Game Tokens page, for engine "full-local-battle" and website{" "}
+          {window.location.origin}. It only lets this site download and read that engine's pieces.
         </p>
 
         <label htmlFor="matchmakerUrl">Matchmaker URL</label>

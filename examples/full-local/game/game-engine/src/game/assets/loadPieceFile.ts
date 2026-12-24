@@ -10,7 +10,7 @@ import { getPiece, getPieceFileContents } from "@roster-lock/ts-client";
 // only needs enough info to name the piece, not where it lives on disk.
 export type PieceFilesConfig = {
   rosterConfig: RosterLockV1Config,
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL,
 }
 
@@ -26,7 +26,7 @@ async function fetchPieceFileText(
       piece: { version: piece.version, pathVariables: piece.pathVariables },
       filePath: fileName,
     },
-    pieceFiles.matchAgentAuth,
+    pieceFiles.gameToken,
     pieceFiles.matchAgentUrl,
   );
   return response.text();

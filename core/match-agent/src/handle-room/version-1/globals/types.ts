@@ -3,7 +3,7 @@ import type { PluginPinOptions } from "../plugin-pin";
 import { ISimpleEventEmitter, createSimpleEmitter } from "@roster-lock/utils";
 import { IFolderDB } from "./FolderDB";
 import { PluginManager } from "@roster-lock/plugin-runtime";
-import { GameEndedResult, GameProcessHandle, HandleFullSelectionArg } from "@roster-lock/types";
+import { GameEndedResult, GameProcessHandle, HandleFullSelectionArg, TrustedGameResult } from "@roster-lock/types";
 
 // pluginName is kept alongside the handle (not just the handleId key) so a
 // process can be listed/identified without a caller having to already know
@@ -21,12 +21,7 @@ export type ProcessHandleEntry = {
 
 // Payload of processEvents' "trustedResult" (and gameProcessesWs's event of
 // the same name) - a result the plugin read from the game itself.
-export type TrustedResult = {
-  handleId: string,
-  pluginName: string,
-  relayRoomId: string,
-  result: GameEndedResult,
-}
+export type TrustedResult = TrustedGameResult;
 
 // What bindStepsToBridge already computes once a room's selection protocol
 // finishes (steps.ts) - saved here, keyed by relayRoomId, so the later,

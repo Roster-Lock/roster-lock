@@ -1,7 +1,7 @@
 import { ServerResponse } from "node:http";
 import z from "zod";
 import { jsonBody, HTTPRequestHandler, HTTPError } from "../../../utils/http-router";
-import { PiecePreview } from "@roster-lock/types";
+import { PiecePreview, PiecePreviewResult } from "@roster-lock/types";
 import { V1Env } from "../globals/types";
 import { engineCaster, pieceFileInfoCaster } from "../schema/lock";
 import { requirePluginName } from "./shared";
@@ -48,7 +48,8 @@ export const getGameLauncherPreview: HTTPRequestHandler = async function (
   respond(res, preview ?? null, preview ? "piece" : null);
 }
 
-function respond(res: ServerResponse, preview: PiecePreview | null, source: "piece" | "default" | null): void {
+function respond(res: ServerResponse, preview: PiecePreview | null, source: PiecePreviewResult["source"]): void {
+  const body: PiecePreviewResult = { preview, source };
   res.writeHead(200, { "Content-Type": "application/json" });
-  res.end(JSON.stringify({ preview, source }));
+  res.end(JSON.stringify(body));
 }

@@ -3,7 +3,7 @@ import {
   fetchPinnedManifest, syncPluginsToPinnedManifest, PluginMismatch, isCommitHash,
   comparePluginsToManifest, getInstalledPlugins,
 } from "@roster-lock/plugin-runtime";
-import { RelayPluginManifest } from "@roster-lock/types";
+import { RelayPluginManifest, RelayPluginSyncResult } from "@roster-lock/types";
 import { jsonBody, HTTPRequestHandler, HTTPError } from "../../utils/http-router";
 import { V1Env } from "./globals/types";
 
@@ -31,7 +31,7 @@ export function shouldSkipRoomPluginCheck(options: PluginPinOptions = {}): boole
   return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
-export type PluginPinResult = { commit: string | null, installed: Array<PluginMismatch> };
+export type PluginPinResult = RelayPluginSyncResult;
 
 // One sync at a time per plugin folder - two rooms starting together
 // mustn't run npm installs over each other.

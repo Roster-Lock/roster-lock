@@ -2,10 +2,8 @@ import { join as pathJoin, dirname } from "node:path";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { z, ZodType } from "zod";
 
-export type NavAction = "select" | "back" | "menu";
-export type KeyboardBindings = Record<NavAction, string>;
-export type GamepadBindings = Record<NavAction, number>;
-export type InputBindings = { keyboard: KeyboardBindings, gamepad: GamepadBindings };
+import { InputBindings } from "@roster-lock/types";
+export type { NavAction, KeyboardBindings, GamepadBindings, InputBindings } from "@roster-lock/types";
 
 export const DEFAULT_INPUT_BINDINGS: InputBindings = {
   keyboard: { select: "Enter", back: "Backspace", menu: " " },

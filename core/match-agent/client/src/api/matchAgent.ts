@@ -5,7 +5,10 @@
 // @roster-lock/ts-client - see that package's README/index.ts for the
 // asset-loading surface games actually consume.
 
-import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult, ConnectionSetup, TestConnectionResponse } from "@roster-lock/types";
+import {
+  PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult, ConnectionSetup, TestConnectionResponse,
+  GameTokenInfo, CreateGameTokenRequest, CreateGameTokenResponse,
+} from "@roster-lock/types";
 import { MessageBridge } from "@roster-lock/utils";
 
 export type GameLauncherLocalSettings = {
@@ -382,4 +385,26 @@ export async function testGameLauncherConnection(
     }
   );
   return res.json();
+}
+
+// Game tokens - what games use instead of the auth code (piece/sync routes
+// only, one engine). See core/match-agent/src/game-tokens/router.ts.
+export async function listGameTokens(matchAgentUrl: string, authCode: string): Promise<Array<GameTokenInfo>> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/admin/game-tokens");
+  return res.json();
+}
+
+export async function createGameToken(
+  matchAgentUrl: string, authCode: string, request: CreateGameTokenRequest
+): Promise<CreateGameTokenResponse> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/admin/game-tokens", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  return res.json();
+}
+
+export async function revokeGameToken(matchAgentUrl: string, authCode: string, id: string): Promise<void> {
+  await matchAgentFetch(matchAgentUrl, authCode, `/admin/game-tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

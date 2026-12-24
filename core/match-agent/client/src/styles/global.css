@@ -866,3 +866,50 @@ button:disabled {
   transform-origin: center;
   transition: stroke-dashoffset 0.25s linear;
 }
+
+.game-token-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.game-token-table th,
+.game-token-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.game-token-hint {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.game-token-created {
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.game-token-created h2,
+.game-token-created p {
+  margin: 0;
+}
+
+.game-token-value {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+  user-select: all;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.game-token-actions {
+  display: flex;
+  gap: 0.5rem;
+}

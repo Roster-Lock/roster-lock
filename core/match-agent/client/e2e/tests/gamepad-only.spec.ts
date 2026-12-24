@@ -46,7 +46,7 @@ test("navigate pages using only a mocked gamepad", async ({ page }) => {
   await expect(menu.getByRole("link", { name: "Match Making", exact: true })).toBeFocused();
 
   // Move (d-pad down) - NAV_LINKS order is Match Making, Games, Join
-  // Settings, Game Launchers, Preview Roster, Controls, Connect - five
+  // Settings, Game Launchers, Preview Roster, Controls, Game Tokens, Connect - five
   // presses reaches Controls, same as the keyboard spec's ArrowDown sequence.
   for (let i = 0; i < 5; i++) await tapGamepadButton(page, GAMEPAD_BUTTON.dpadDown);
   await expect(menu.getByRole("link", { name: "Controls", exact: true })).toBeFocused();
@@ -153,7 +153,7 @@ test("picks a file through the on-screen file dialog using only a mocked gamepad
     await tapGamepadButton(page, GAMEPAD_BUTTON.menu);
     const menu = page.locator(".fullscreen-menu");
     // NAV_LINKS order is Match Making, Games, Join Settings, Game
-    // Launchers, Preview Roster, Controls, Connect - four presses reaches
+    // Launchers, Preview Roster, Controls, Game Tokens, Connect - four presses reaches
     // Preview Roster.
     for (let i = 0; i < 4; i++) await tapGamepadButton(page, GAMEPAD_BUTTON.dpadDown);
     await expect(menu.getByRole("link", { name: "Preview Roster", exact: true })).toBeFocused();
@@ -251,7 +251,7 @@ test("removes a downloaded binary through the game-launcher settings page using 
     await tapGamepadButton(page, GAMEPAD_BUTTON.menu);
     const menu = page.locator(".fullscreen-menu");
     // NAV_LINKS order is Match Making, Games, Join Settings, Game
-    // Launchers, Preview Roster, Controls, Connect - three presses
+    // Launchers, Preview Roster, Controls, Game Tokens, Connect - three presses
     // reaches Game Launchers.
     for (let i = 0; i < 3; i++) await tapGamepadButton(page, GAMEPAD_BUTTON.dpadDown);
     await expect(menu.getByRole("link", { name: "Game Launchers", exact: true })).toBeFocused();

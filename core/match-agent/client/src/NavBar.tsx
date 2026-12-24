@@ -11,6 +11,7 @@ export const NAV_LINKS = [
   { to: "/game-launcher", label: "Game Launchers" },
   { to: "/preview-roster", label: "Preview Roster" },
   { to: "/controls", label: "Controls" },
+  { to: "/game-tokens", label: "Game Tokens" },
   { to: "/connect", label: "Connect" },
 ];
 

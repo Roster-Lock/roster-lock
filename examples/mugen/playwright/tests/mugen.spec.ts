@@ -268,7 +268,10 @@ async function downloadAndStartGame(page: Page): Promise<void> {
   // negotiates with the coordinator until both have registered (see
   // examples/mugen/README.md), on top of the download itself.
   await expect(page.locator(".match-run-bar")).toContainText("Match in progress", { timeout: 5 * 60 * 1000 });
-  await page.getByRole("link", { name: "Games" }).click();
+  // Page links only live in the full-screen menu (NavBar is a single "Open
+  // Menu" button), so open it first.
+  await page.locator(".nav-bar-menu-button").click();
+  await page.locator(".fullscreen-menu").getByRole("link", { name: "Games", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Games" })).toBeVisible({ timeout: 15_000 });
   const row = page.locator(".game-process-row").first();
   await expect(row).toContainText("Running", { timeout: 30_000 });

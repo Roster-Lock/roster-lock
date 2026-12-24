@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGameSession } from "../../context/GameSessionContext";
 import { MatchAgentUrlFields } from "../../components/MatchAgentUrlFields";
+import { GameTokenHelp } from "../../components/GameTokenHelp";
 
 export function SettingsScreen() {
   const navigate = useNavigate();
@@ -41,10 +42,7 @@ export function SettingsScreen() {
             {showGameToken ? "Hide" : "Show"}
           </button>
         </div>
-        <p className="status">
-          Create one on your match agent's Game Tokens page, for engine "full-local-battle" and website{" "}
-          {window.location.origin}. It only lets this site download and read that engine's pieces.
-        </p>
+        <GameTokenHelp />
 
         <label htmlFor="matchmakerUrl">Matchmaker URL</label>
         <input

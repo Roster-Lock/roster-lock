@@ -3,7 +3,9 @@ import { useNavigate, Link } from "react-router-dom";
 import { getGameTokenInfo, HTTPError } from "@roster-lock/ts-client";
 import { useGameSession } from "../../context/GameSessionContext";
 import { describeError } from "../../utils/describeError";
+import { ENGINE_NAME } from "@roster-lock/example-game-engine";
 import { MatchAgentUrlFields } from "../../components/MatchAgentUrlFields";
+import { GameTokenHelp } from "../../components/GameTokenHelp";
 
 export function ConnectScreen() {
   const navigate = useNavigate();
@@ -34,7 +36,7 @@ export function ConnectScreen() {
           setNeedsGameToken(true);
           return;
         }
-        await getGameTokenInfo(matchAgent.gameToken, matchAgent.url);
+        await checkGameToken(matchAgent.gameToken, matchAgent.url);
         if (cancelled) return;
         await connect(displayName || user?.displayName || "Player");
         navigate("/roster", { replace: true });
@@ -57,7 +59,7 @@ export function ConnectScreen() {
     setError(null);
     setChecking(true);
     try {
-      await getGameTokenInfo(gameToken, url);
+      await checkGameToken(gameToken, url);
       updateSettings({ ...matchAgent, url, gameToken });
       await connect(displayName || "Player");
       navigate("/roster");
@@ -78,10 +80,7 @@ export function ConnectScreen() {
   return (
     <div>
       <h1>Connect to Match Agent</h1>
-      <p className="status">
-        Point this at your match agent and enter a game token from its Game Tokens page - engine
-        "full-local-battle", website {window.location.origin}.
-      </p>
+      <p className="status">Point this at your match agent and enter a game token from it.</p>
 
       {error && <div className="banner">{error}</div>}
 
@@ -109,10 +108,7 @@ export function ConnectScreen() {
             {showGameToken ? "Hide" : "Show"}
           </button>
         </div>
-        <p className="status">
-          A game token only lets this site download and read one engine's pieces - never your match agent's auth
-          code, which can run programs on your computer.
-        </p>
+        <GameTokenHelp />
 
         <label htmlFor="displayName">Display Name</label>
         <input
@@ -135,9 +131,23 @@ export function ConnectScreen() {
   );
 }
 
+class WrongEngineError extends Error {}
+
+// The match agent accepts any valid token here, but one made for another
+// engine would fail later on every piece request - catch it up front.
+async function checkGameToken(gameToken: string, url: string) {
+  const info = await getGameTokenInfo(gameToken, url);
+  if (info.engine !== ENGINE_NAME) {
+    throw new WrongEngineError(
+      `This game token is for engine "${info.engine}" - create one for engine "${ENGINE_NAME}" instead.`,
+    );
+  }
+}
+
 // 401/403 from the token check means the token itself is the problem (unknown,
 // revoked, expired, or made for another website) - say so plainly.
 function describeTokenError(err: unknown): string {
+  if (err instanceof WrongEngineError) return err.message;
   if (err instanceof HTTPError && (err.response.status === 401 || err.response.status === 403)) {
     return `The match agent rejected this game token: ${describeError(err, "invalid token")}`;
   }

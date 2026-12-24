@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as crypto from "crypto";
 import { RosterLockV1Config } from "@roster-lock/types";
-import { generateKeyPair } from "@roster-lock/ts-client";
+import { generateKeyPair, getGameTokenInfo, HTTPError } from "@roster-lock/ts-client";
 import { runSteps } from "./steps";
 import { createProgram, HeadlessOptions } from "./options";
 
@@ -16,6 +16,8 @@ async function run(options: HeadlessOptions) {
     console.error(`Failed to load roster config from ${configPath}:`, err);
     process.exit(1);
   }
+
+  await checkGameToken(options, rosterConfig.engine.name);
 
   const machineId = options.userId ?? crypto.randomUUID();
   const displayName = options.displayName ?? `Player-${machineId.slice(0, 8)}`;
@@ -38,6 +40,27 @@ async function run(options: HeadlessOptions) {
     console.log("GAME_RESULT " + JSON.stringify(result));
   } catch (err) {
     console.error("Game failed:", err);
+    process.exit(1);
+  }
+}
+
+// Fails fast with what to create, rather than a 401/403 on the first piece
+// request deep inside the steps.
+async function checkGameToken(options: HeadlessOptions, engineName: string) {
+  const howToCreate =
+    `Create one on match-agent's Game Tokens page with engine "${engineName}" and no website.`;
+  try {
+    const info = await getGameTokenInfo(options.gameToken, options.matchAgentUrl);
+    if (info.engine !== engineName) {
+      console.error(`This game token is for engine "${info.engine}", but the roster config's engine is "${engineName}". ${howToCreate}`);
+      process.exit(1);
+    }
+  } catch (err) {
+    if (err instanceof HTTPError && (err.response.status === 401 || err.response.status === 403)) {
+      console.error(`The match agent rejected the game token (${err.response.status}). ${howToCreate}`);
+    } else {
+      console.error(`Couldn't check the game token with the match agent at ${options.matchAgentUrl}:`, err);
+    }
     process.exit(1);
   }
 }

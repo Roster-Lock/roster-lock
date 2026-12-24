@@ -1,5 +1,6 @@
 import * as path from "path";
 import { Command, Option, InvalidArgumentError } from "commander";
+import { ENGINE_NAME } from "@roster-lock/example-game-engine";
 
 // Defaults match the full-local example's docker-compose ports
 // (services/env-vars/internal-urls.env) and match-agent's own default
@@ -84,7 +85,7 @@ export function createProgram(onRun: (options: HeadlessOptions) => Promise<void>
         .argParser(parseHttpUrl)
     )
     .addOption(
-      new Option("-a, --game-token <token>", "a game token for this engine, from match-agent's Game Tokens page")
+      new Option("-a, --game-token <token>", `a game token from match-agent's Game Tokens page, for the roster config's engine ("${ENGINE_NAME}" for the bundled config) with no website`)
         .env("MATCH_AGENT_GAME_TOKEN")
         .makeOptionMandatory()
     )

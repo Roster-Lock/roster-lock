@@ -8,8 +8,8 @@ import { generateKeyPair, UserKeyPair } from "@roster-lock/ts-client";
 
 export type MatchAgentConnection = {
   url: string;
-  // A game token from match-agent's Game Tokens page (engine
-  // "full-local-battle", website = this PWA's origin) - never the auth code.
+  // A game token from match-agent's Game Tokens page (engine = game-engine's
+  // ENGINE_NAME, website = this PWA's origin) - never the auth code.
   gameToken: string;
   // The matchmaking and game-coordinator services are separate from the match
   // agent (game-headless reads them from distinct PUBLIC_MATCHMAKER_URL /

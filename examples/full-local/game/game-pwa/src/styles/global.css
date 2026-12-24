@@ -64,6 +64,44 @@ a {
   white-space: nowrap;
 }
 
+.game-token-help {
+  margin-bottom: 20px;
+}
+
+.game-token-help dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+
+.game-token-help dt {
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+
+.game-token-help dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.copyable-value {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.copyable-value code {
+  overflow-wrap: anywhere;
+}
+
+.copyable-value button {
+  padding: 4px 10px;
+  font-size: 0.85em;
+}
+
 label {
   display: block;
   font-size: 0.85em;

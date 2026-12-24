@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/headless-game-example",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Game without a UI to run quick tests",
   "license": "JSON",

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/example-game-engine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "The game engine which both gui and headless are expected to use",
   "license": "JSON",

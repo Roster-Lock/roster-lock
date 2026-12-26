@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/full-local-pwa-tests",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Playwright driver that clicks through the game-pwa example (Connect -> Roster -> Select -> Matchmaking -> Download -> Game) against a running full-local stack.",
   "license": "JSON",

@@ -47,6 +47,11 @@ download-protocol-http = ["roster-lock-plugins/download-protocol-http"]
 download-compression-gzip = ["roster-lock-plugins/download-compression-gzip"]
 download-archive-tar = ["roster-lock-plugins/download-archive-tar"]
 download-archive-zip = ["roster-lock-plugins/download-archive-zip"]
+# Not on by default: it needs the game's own steamworks::Client, so
+# default_download_plugins can't add it. Push
+# roster_lock::plugins::download::full::steam_workshop::SteamWorkshop::new(client)
+# onto the piece store's downloads.full.
+download-full-steam-workshop = ["roster-lock-plugins/download-full-steam-workshop"]
 
 [[bin]]
 name = "roster-lock-conformance-adapter"

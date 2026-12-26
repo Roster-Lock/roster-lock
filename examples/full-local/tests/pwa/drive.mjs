@@ -7,7 +7,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 
 const PWA_URL = process.env.PWA_URL ?? "http://localhost:4173/";
-const AUTH_CODE = process.env.MATCH_AGENT_AUTH ?? "abc123";
+// A game token from match-agent's Game Tokens page (engine
+// "full-local-battle", website = PWA_URL's origin) - never the auth code.
+const GAME_TOKEN = process.env.MATCH_AGENT_GAME_TOKEN;
 const DISPLAY_NAME = process.env.DISPLAY_NAME ?? "Player-PWA";
 const CHROME_PATH = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
 const ROSTER_LOCK_PATH = process.env.ROSTER_LOCK_PATH
@@ -23,7 +25,9 @@ const SHOT_DIR = path.join(__dirname, "shots");
  *
  * Usage: pnpm run drive
  * Env vars (all optional, defaults match the full-local example):
- *   PWA_URL, MATCH_AGENT_AUTH, DISPLAY_NAME, CHROME_PATH, ROSTER_LOCK_PATH
+ *   MATCH_AGENT_GAME_TOKEN (required)
+ *   PWA_URL, DISPLAY_NAME, CHROME_PATH, ROSTER_LOCK_PATH
+ * For a `listen --temp` match agent, add ?matchAgentPort=<port> to PWA_URL.
  */
 
 let shotN = 0;
@@ -35,6 +39,10 @@ async function shot(page, name) {
 }
 
 async function main() {
+  if (!GAME_TOKEN) {
+    console.error("Set MATCH_AGENT_GAME_TOKEN to a game token for engine \"full-local-battle\" and website " + new URL(PWA_URL).origin);
+    process.exit(1);
+  }
   fs.mkdirSync(SHOT_DIR, { recursive: true });
 
   const browser = await chromium.launch({
@@ -50,16 +58,16 @@ async function main() {
 
   try {
     await page.goto(PWA_URL, { waitUntil: "domcontentloaded" });
-    // Connect auto-validates any saved auth code first ("Checking saved
+    // Connect auto-validates any saved game token first ("Checking saved
     // connection..."); a fresh browser profile has none, so it falls through
-    // to the auth-code prompt. Match agent / matchmaker / game coordinator
+    // to the game-token prompt. Match agent / matchmaker / game coordinator
     // URLs default to this stack's docker-compose ports (see
-    // DEFAULT_MATCH_AGENT_CONNECTION), so only auth code + name are needed
+    // DEFAULT_MATCH_AGENT_CONNECTION), so only game token + name are needed
     // here - /settings is only for overriding those defaults.
     await page.waitForSelector("text=Connect to Match Agent", { timeout: 15000 });
     await shot(page, "connect");
 
-    await page.fill("#authCode", AUTH_CODE);
+    await page.fill("#gameToken", GAME_TOKEN);
     await page.fill("#displayName", DISPLAY_NAME);
     await page.click('button:has-text("Connect")');
 

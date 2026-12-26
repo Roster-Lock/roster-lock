@@ -308,7 +308,9 @@ export class SQLite3FolderDB implements IFolderDB {
           fullPath, newPiece.pathVariables, lockConfigEngine.pieceDefinitions[pieceType]
         );
         if(downloadedVersions.logic !== pieceIndex.logic || downloadedVersions.media !== pieceIndex.media){
-          throw new Error("Version Mismatch");
+          throw new Error(
+            "Version Mismatch: this source's files don't match the version the roster lock pins - the source may have been updated since the roster was locked"
+          );
         }
         this.db.pieceSuccessfullyDownloaded(pieceIndex, downloadLocation);
         return fullPath;

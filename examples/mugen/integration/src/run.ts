@@ -1,15 +1,16 @@
 import * as os from "os";
 import * as path from "path";
-import { ProcessGroup, runToCompletion, waitForHttpOk, cleanSpawnEnv } from "./lib/process-utils";
-import { loadEnvVars } from "./lib/env";
-import { dockerComposeUp, dockerComposeDown, setupServers } from "./setupServers";
+import {
+  ProcessGroup, runToCompletion, waitForHttpOk, cleanSpawnEnv, launchServices, ServicesLaunch, Mode, RelayVariant,
+} from "@roster-lock/example-utils/integration";
+import { STACK } from "./services";
 import {
   installGameLauncherPlugin, installGameLauncherBinary, setGameLauncherSettings, stopAllGameProcesses,
 } from "./lib/matchAgentGameLauncher";
 import { setIkemenWindowSize } from "./lib/ikemenInstall";
 import { readRecordedStats, waitForGameResult } from "./lib/matchResult";
 import * as player from "./players/player";
-import { REPO_ROOT, ENV_VARS_DIR, ROSTER_LOCK_PATH } from "./constants";
+import { REPO_ROOT, ROSTER_LOCK_PATH } from "./constants";
 import { RosterLockV1Config } from "@roster-lock/types";
 import { readFileSync } from "fs";
 
@@ -46,27 +47,30 @@ type Agent = {
 };
 
 /**
- * Full pipeline: docker compose up, a match-agent per player (each installing
- * its own plugins and Ikemen GO), a one-round single match the player plays,
- * then a check that each agent recorded the result - and teardown.
+ * Full pipeline: the services (titled-room registered with the relay), a
+ * match-agent per player (each installing its own plugins and Ikemen GO), a
+ * one-round single match the player plays, then a check that each agent
+ * recorded the result - and teardown.
  */
-export async function runIntegration(){
+export async function runIntegration(options: { mode?: Mode, relay?: RelayVariant } = {}){
   const processes = new ProcessGroup();
-  processes.registerCleanupOnSignals(dockerComposeDown);
+  let services: ServicesLaunch | undefined;
+  const stopServices = async () => { await services?.stop(); };
+  processes.registerCleanupOnSignals(stopServices);
 
   try {
-    await dockerComposeUp();
+    // Before the services: it rebuilds workspace packages they load (and
+    // wrangler dev reloads on that).
     await buildMatchAgent();
+    services = launchServices(STACK, options);
+    const { urls } = await services.started;
     const agents = await Promise.all([
       startMatchAgent(processes, "host", 58733, "Likes Hosting"),
       startMatchAgent(processes, "client", 58734, "Willing to Host"),
     ]);
 
-    console.log("Each match-agent installing its plugins and Ikemen GO, while the servers are set up...");
-    const [, ...binaryLocations] = await Promise.all([
-      setupServers(),
-      ...agents.map((agent) => prepareAgent(agent)),
-    ]);
+    console.log("Each match-agent installing its plugins and Ikemen GO...");
+    const binaryLocations = await Promise.all(agents.map((agent) => prepareAgent(agent)));
 
     // Opt-in, for side-by-side recording (e.g. a demo video) - see setIkemenWindowSize's own
     // docs for why this has to happen before launch, not as a post-launch resize. Half-width so
@@ -75,14 +79,14 @@ export async function runIntegration(){
       await Promise.all(binaryLocations.map((location) => setIkemenWindowSize(location, 960, 1040)));
     }
 
-    const relayRoomId = await runPlayers(agents);
+    const relayRoomId = await runPlayers(agents, urls);
 
     console.log("\nBoth Ikemen GO windows are up - play the round. Waiting for both match-agents to record the result...");
     await checkResults(agents, relayRoomId);
-    await processes.cleanup(dockerComposeDown);
+    await processes.cleanup(stopServices);
   } catch(err){
     console.error("Integration run failed:", err);
-    await processes.cleanup(dockerComposeDown);
+    await processes.cleanup(stopServices);
     throw err;
   }
 }
@@ -149,11 +153,10 @@ async function prepareAgent(agent: Agent): Promise<string> {
   return binaryLocation;
 }
 
-async function runPlayers([hostAgent, clientAgent]: Array<Agent>): Promise<string> {
-  const env = loadEnvVars(ENV_VARS_DIR);
-  const authServiceUrl = requireEnv(env, "PUBLIC_AUTH_SERVICE_URL");
-  const titledRoomUrl = requireEnv(env, "PUBLIC_TITLED_ROOM_URL");
-  const publicRelayServerUrl = requireEnv(env, "PUBLIC_RELAY_SERVER_URL");
+async function runPlayers([hostAgent, clientAgent]: Array<Agent>, urls: Record<string, string>): Promise<string> {
+  const authServiceUrl = urls["auth-naive"];
+  const titledRoomUrl = urls["titled-room"];
+  const publicRelayServerUrl = urls["relay-room"];
 
   const rosterConfig = JSON.parse(readFileSync(ROSTER_LOCK_PATH, "utf-8")) as RosterLockV1Config;
   // One round of single (one character each), so a match is over quickly.
@@ -231,10 +234,4 @@ async function checkResults(agents: Array<Agent>, relayRoomId: string){
     throw new Error(`The game reported winner(s) ${winners.join(", ")}, but no match-agent recorded a win`);
   }
   console.log("\nMatch result recorded by both match-agents.");
-}
-
-function requireEnv(env: Record<string, string>, name: string): string {
-  const value = env[name];
-  if(!value) throw new Error(`${name} is not defined in examples/mugen/services/env-vars/*.env`);
-  return value;
 }

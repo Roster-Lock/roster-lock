@@ -1,4 +1,4 @@
-import { ProcessGroup, waitForHttpOk } from "../../../integration/src/lib/process-utils";
+import { ProcessGroup, waitForHttpOk } from "@roster-lock/example-utils/integration";
 import { REPO_ROOT } from "../../../integration/src/constants";
 
 // Started once and shared by both simulated players' browser contexts -

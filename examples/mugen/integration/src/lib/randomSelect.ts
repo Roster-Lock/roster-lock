@@ -1,7 +1,6 @@
 // Generic, config-driven random selection builder - not mugen-specific.
 // Copied from examples/full-local/game/game-headless/src/steps/0-select.ts
-// (see the no-shared-package precedent between examples' integration
-// scripts noted in lib/process-utils.ts).
+// - a candidate for @roster-lock/example-utils if a third example needs it.
 import {
   RosterLockV1Config, SelectedPiece, UserSelection, SelectionNormalConfig
 } from "@roster-lock/types";

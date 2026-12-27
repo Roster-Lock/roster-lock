@@ -16,7 +16,7 @@ a real display.
 
 ## Prerequisites
 
-- Docker and Docker Compose.
+- Docker and Docker Compose, only with `MUGEN_SERVICES=docker`.
 - A local Ikemen GO install, v1.0.0-rc.2 or newer (same requirement as
   `examples/mugen/integration`'s README - older builds fail to load some of
   this example's characters).
@@ -29,15 +29,17 @@ a real display.
 IKEMEN_BINARY_LOCATION=~/Games/Ikemen-GO-1.0.0-rc.2/Ikemen_GO_Linux pnpm test
 ```
 
-This brings up the same docker services `run.ts` does (download-provider,
-relay-room, auth-naive, titled-room, direct-ip-coordinator), builds and
+This builds match-agent, brings up the same services `run.ts` does
+(download-provider, relay-room, auth-naive, titled-room,
+direct-ip-coordinator - local processes, or docker compose with
+`MUGEN_SERVICES=docker`), and
 starts one match-agent process per simulated player (each with its own copy
 of `IKEMEN_BINARY_LOCATION`'s install - two real Ikemen processes sharing one
 install directory corrupt each other's save/config state), starts
 `core/match-agent/client` and `titled-room/client`'s vite dev servers, and
 then drives two browser contexts through the full flow described above.
-Teardown (both match-agent subprocesses, both vite servers, `docker compose
-down`) runs automatically once the test finishes, whether it passed or
+Teardown (both match-agent subprocesses, both vite servers, the services)
+runs automatically once the test finishes, whether it passed or
 failed.
 
 Runs headed, not headless - the real Ikemen windows need a display either

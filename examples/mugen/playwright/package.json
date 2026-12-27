@@ -10,6 +10,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@roster-lock/example-utils": "workspace:*",
     "@roster-lock/types": "workspace:*"
   },
   "devDependencies": {

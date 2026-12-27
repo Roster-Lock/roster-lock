@@ -6,3 +6,4 @@ export * from "./remove-piece-type";
 export * from "./remove-asset";
 export * from "./official-selection";
 export * from "./show";
+export * from "./game-config-schema";

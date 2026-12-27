@@ -11,6 +11,7 @@ import {
   removeAssetCommand,
   addOfficialSelectionCommand,
   engineShowCommand,
+  setGameConfigSchemaCommand,
 } from "./commands/engine";
 import {
   addPieceCommand,
@@ -32,6 +33,7 @@ import {
   pieceMetaSetCommand,
   pieceMetaShowCommand,
 } from "./commands/piece-meta";
+import { gameConfigSetCommand, gameConfigShowCommand } from "./commands/game-config";
 import { validateCommand } from "./commands/validate";
 import { showCommand } from "./commands/show";
 import { VERSION } from "./version";
@@ -60,6 +62,7 @@ engineCommand.addCommand(addAssetCommand);
 engineCommand.addCommand(removePieceTypeCommand);
 engineCommand.addCommand(removeAssetCommand);
 engineCommand.addCommand(addOfficialSelectionCommand);
+engineCommand.addCommand(setGameConfigSchemaCommand);
 engineCommand.addCommand(engineShowCommand);
 program.addCommand(engineCommand);
 
@@ -85,5 +88,11 @@ const pieceMetaCommand = new Command("piece-meta").description("Edit the staged 
 pieceMetaCommand.addCommand(pieceMetaSetCommand);
 pieceMetaCommand.addCommand(pieceMetaShowCommand);
 program.addCommand(pieceMetaCommand);
+
+const gameConfigCommand = new Command("game-config")
+  .description("Edit the staged lock's game config (match settings, described by engine.gameConfigSchema)");
+gameConfigCommand.addCommand(gameConfigSetCommand);
+gameConfigCommand.addCommand(gameConfigShowCommand);
+program.addCommand(gameConfigCommand);
 
 program.parse();

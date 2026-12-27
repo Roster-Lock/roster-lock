@@ -31,6 +31,13 @@ export function createProcessHarness(
   let child: ChildProcess | null = null;
   let afterStop: (() => Promise<void>) | undefined;
 
+  async function stop() {
+    const current = child;
+    child = null;
+    if (current) await stopProcessGroup(current);
+    await afterStop?.();
+  }
+
   return {
     async start(config: RelayHarnessConfig) {
       const port = await getFreePort();
@@ -39,10 +46,14 @@ export function createProcessHarness(
 
       await options.beforeSpawn?.();
 
+      // Its own process group: the command is usually a launcher (npx, tsx,
+      // wrangler) whose real server is a grandchild, and signalling only the
+      // launcher leaves that server running after the tests.
       child = spawn(options.command, options.args, {
         cwd: options.cwd,
         env: options.env,
         stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
       });
 
       let output = "";
@@ -51,25 +62,52 @@ export function createProcessHarness(
       child.on("error", (err) => { output += `\n[spawn error] ${err.message}`; });
 
       const baseUrl = `http://localhost:${port}`;
-      await waitUntilReady(
-        `${baseUrl}${options.readyPath ?? "/"}`,
-        options.timeoutMs ?? 30_000,
-        () => output,
-      );
+      try {
+        await waitUntilReady(
+          `${baseUrl}${options.readyPath ?? "/"}`,
+          options.timeoutMs ?? 30_000,
+          () => output,
+        );
+      } catch (error) {
+        // A suite whose start() threw may never call stop().
+        await stop();
+        throw error;
+      }
       return { baseUrl };
     },
 
-    async stop() {
-      const current = child;
-      child = null;
-      if (current && current.exitCode === null) {
-        const exited = new Promise<void>((resolve) => current.once("exit", () => resolve()));
-        current.kill();
-        await exited;
-      }
-      await afterStop?.();
-    },
+    stop,
   };
+}
+
+const STOP_GRACE_MS = 5_000;
+
+// SIGTERM to the whole group, then SIGKILL whatever's left after a grace
+// period. Waits on the group, not just the launcher: the launcher can exit
+// while the server it started is still shutting down.
+async function stopProcessGroup(child: ChildProcess): Promise<void> {
+  const pid = child.pid;
+  if (pid === undefined) return;
+  signalGroup(pid, "SIGTERM");
+  const deadline = Date.now() + STOP_GRACE_MS;
+  while (groupAlive(pid) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (groupAlive(pid)) signalGroup(pid, "SIGKILL");
+}
+
+function signalGroup(pid: number, signal: NodeJS.Signals) {
+  try { process.kill(-pid, signal); } catch { /* the group is gone */ }
+}
+
+// Signal 0 checks for existence without sending anything.
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getFreePort(): Promise<number> {

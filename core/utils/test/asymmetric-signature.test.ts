@@ -12,17 +12,22 @@ describe("asymmetric signature keys", () => {
     expect(signature).toMatch(/^[0-9a-f]{128}$/);
     expect(await SIGNATURE_ASYMMETRIC.verifySignature(keys.publicVerificationKey, signature, { a: 1 })).toBe(true);
     expect(await SIGNATURE_ASYMMETRIC.verifySignature(keys.publicVerificationKey, signature, { a: 2 })).toBe(false);
-    expect(parseSignatureKey(keys.publicVerificationKey)).toEqual({ algorithm: "ed25519", keyHex: keys.publicVerificationKey });
+    expect(parseSignatureKey(keys.publicVerificationKey)).toEqual({ algorithm: "ed25519", keyHex: keys.publicVerificationKey, tagged: false });
   });
 
-  it("rejects an explicit ed25519 tag, so each key has one spelling", async () => {
-    const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair("ed25519");
+  it("takes Ed25519 explicitly tagged too, keeping the spelling", async () => {
+    const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair("ed25519", { tagged: true });
+    expect(keys.privateSigningKey).toMatch(/^ed25519:[0-9a-f]{64}$/);
+    expect(keys.publicVerificationKey).toMatch(/^ed25519:[0-9a-f]{64}$/);
+    expect(parseSignatureKey(keys.publicVerificationKey)).toEqual({
+      algorithm: "ed25519", keyHex: keys.publicVerificationKey.slice("ed25519:".length), tagged: true,
+    });
     const signature = await SIGNATURE_ASYMMETRIC.createSignature(keys.privateSigningKey, { a: 1 });
+    expect(await SIGNATURE_ASYMMETRIC.verifySignature(keys.publicVerificationKey, signature, { a: 1 })).toBe(true);
+    // The same key material untagged verifies the same signature.
     type Pub = typeof keys.publicVerificationKey;
-    type Priv = typeof keys.privateSigningKey;
-    expect(() => parseSignatureKey(`ed25519:${keys.publicVerificationKey}`)).toThrow(/without a tag/);
-    expect(await SIGNATURE_ASYMMETRIC.verifySignature(`ed25519:${keys.publicVerificationKey}` as Pub, signature, { a: 1 })).toBe(false);
-    await expect(SIGNATURE_ASYMMETRIC.createSignature(`ed25519:${keys.privateSigningKey}` as Priv, { a: 1 })).rejects.toThrow(/without a tag/);
+    const untagged = keys.publicVerificationKey.slice("ed25519:".length) as Pub;
+    expect(await SIGNATURE_ASYMMETRIC.verifySignature(untagged, signature, { a: 1 })).toBe(true);
   });
 
   it("refuses unknown algorithms rather than guessing", async () => {

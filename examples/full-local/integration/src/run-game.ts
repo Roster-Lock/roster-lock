@@ -41,6 +41,7 @@ export async function runGame(numPlayers: number){
 
     const piecesFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-pieces-"));
     await startMatchAgent(processes, { ...MATCH_AGENT_CONFIG, folder: piecesFolder });
+    await buildGameHeadless();
 
     await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, playerUrls(urls));
 
@@ -131,18 +132,23 @@ async function createPlayerGameToken({ port, authCode }: { port: string, authCod
   return token;
 }
 
+// Separate from runPlayers so run.ts can build before the services start: it
+// rebuilds workspace packages they load (and wrangler dev reloads on that).
+export async function buildGameHeadless(){
+  console.log("Building game-headless...");
+  const gameHeadlessBuildExit = await runToCompletion(
+    "build", "pnpm", ["--filter", "@roster-lock/headless-game-example...", "run", "build"], { cwd: REPO_ROOT }
+  );
+  if(gameHeadlessBuildExit !== 0) throw new Error("Failed to build game-headless");
+}
+
+/** Runs numPlayers game-headless instances (built by buildGameHeadless) to the end of their matches. */
 export async function runPlayers(
   processes: ProcessGroup,
   numPlayers: number,
   matchAgentConfig: { port: string, authCode: string },
   urls: { matchmaker: string, relayRoom: string, gameCoordinator: string }
 ){
-  console.log("Building game-headless...");
-  const gameHeadlessBuildExit = await runToCompletion(
-    "build", "pnpm", ["--filter", "@roster-lock/headless-game-example...", "run", "build"], { cwd: REPO_ROOT }
-  );
-  if(gameHeadlessBuildExit !== 0) throw new Error("Failed to build game-headless");
-
   const gameToken = await createPlayerGameToken(matchAgentConfig);
 
   console.log(`Starting ${numPlayers} game-headless instances...`);
@@ -212,28 +218,47 @@ function captureGameResult(child: ChildProcess): Promise<GameResult> {
  * Each player runs its own independent local simulation, synced only over WebRTC moves and
  * a commit-reveal random seed - so agreement here is the real end-to-end proof that the
  * simulations actually stayed in lockstep, not just that every process exited 0.
+ *
+ * The matchmaker pairs players two at a time, so more than two players play more than one
+ * match - results are grouped by match first (a result's randomSeed has one entry per player
+ * in its match), and each match is checked on its own.
  */
 function assertResultsAgree(results: Array<GameResult>){
+  if(results.length === 0) throw new Error("No player results to compare");
   const canonical = (result: GameResult) => JSON.stringify({
     winners: [...result.winners].sort(),
     turnCount: result.turnCount,
     randomSeed: Object.fromEntries(Object.entries(result.randomSeed).sort()),
   });
 
-  const [first, ...rest] = results;
-  if(!first) throw new Error("No player results to compare");
+  const matches = new Map<string, Array<{ player: number, result: GameResult }>>();
+  for(const [i, result] of results.entries()){
+    const matchKey = Object.keys(result.randomSeed).sort().join(",");
+    matches.set(matchKey, [...(matches.get(matchKey) ?? []), { player: i + 1, result }]);
+  }
 
-  for(const [i, result] of rest.entries()){
-    if(canonical(result) !== canonical(first)){
+  for(const players of matches.values()){
+    const [first, ...rest] = players;
+    // A match the others in it didn't report on can't be cross-checked.
+    const expected = Object.keys(first.result.randomSeed).length;
+    if(players.length !== expected){
       throw new Error(
-        `Player ${i + 2} disagrees with player 1 on game outcome:\n` +
-        `  player 1: ${canonical(first)}\n` +
-        `  player ${i + 2}: ${canonical(result)}`
+        `Player ${first.player}'s match had ${expected} players, but ${players.length} reported it ` +
+        `(players ${players.map((p) => p.player).join(", ")})`
       );
     }
+    for(const { player, result } of rest){
+      if(canonical(result) !== canonical(first.result)){
+        throw new Error(
+          `Player ${player} disagrees with player ${first.player} on their match's outcome:\n` +
+          `  player ${first.player}: ${canonical(first.result)}\n` +
+          `  player ${player}: ${canonical(result)}`
+        );
+      }
+    }
+    console.log(
+      `Sanity check passed: players ${players.map((p) => p.player).join(", ")} agree on winners ` +
+      `(${first.result.winners.join(", ")}), turnCount (${first.result.turnCount}), and random seed.`
+    );
   }
-  console.log(
-    `Sanity check passed: all ${results.length} players agree on winners ` +
-    `(${first.winners.join(", ")}), turnCount (${first.turnCount}), and random seed.`
-  );
 }

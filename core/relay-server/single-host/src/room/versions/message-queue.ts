@@ -262,7 +262,7 @@ export class RoomManager_MessageQueue {
       publicKey: connection.publicKey,
     }));
 
-    runRoomSteps(users, runtime.config.pluginManifestCommit ?? null).then(
+    runRoomSteps(users, runtime.config.pluginManifestCommit ?? null, () => this.sendSuccessWebhook(roomId, runtime.config)).then(
       () => this.completeRoom(roomId),
       (error) => this.failRoom(roomId, errorMessage(error), ""),
     );
@@ -282,8 +282,12 @@ export class RoomManager_MessageQueue {
       finishedAt: new Date().toISOString(),
       messageCount: runtime.messageCount,
     });
+  }
+
+  // A failed webhook doesn't fail the room: every machine has the pieces.
+  private async sendSuccessWebhook(roomId: string, config: RoomConfig) {
     try {
-      await successWebhook(runtime.config);
+      await successWebhook(config);
     } catch (e) {
       console.error("success webhook failed", roomId, e);
     }

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/pwa-game-example",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "description": "Browser PWA game client for roster-lock, built on the shared game engine",
   "type": "module",

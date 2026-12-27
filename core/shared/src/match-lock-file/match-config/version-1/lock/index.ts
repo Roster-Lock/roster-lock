@@ -10,6 +10,7 @@ export * from "./selection";
 import { pieceMetaKeywords, pieceMetaSchema } from "./piece-meta";
 export * from "./piece-meta";
 import { sharedKeywords } from "../shared";
+import { gameConfigKeywords, gameConfigMatchesSchemaKeyword, gameConfigValuesSchema } from "./game-config";
 
 import { RosterLockV1Config } from "@roster-lock/types";
 
@@ -23,6 +24,8 @@ export const RosterLockV1Schema: JSONSchemaType<RosterLockV1Config> =   {
     "engine", "rosters", "selection", "pieceMeta"
   ],
   additionalProperties: false,
+  // gameConfig only alongside engine.gameConfigSchema, and matching it - see ./game-config.ts.
+  [gameConfigMatchesSchemaKeyword.keyword]: true,
   properties: {
     configIdentity: buildIdentity("lock", 1),
 
@@ -34,6 +37,7 @@ export const RosterLockV1Schema: JSONSchemaType<RosterLockV1Config> =   {
     rosters: rostersSchema,
     selection: selectionConfigSchema,
     pieceMeta: pieceMetaSchema,
+    gameConfig: gameConfigValuesSchema,
   },
 };
 
@@ -43,6 +47,7 @@ export const RosterLockV1SchemaKeywords = [
   ...rosterKeywords,
   ...selectionKeywords,
   ...pieceMetaKeywords,
+  ...gameConfigKeywords,
 ];
 
 

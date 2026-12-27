@@ -7,6 +7,7 @@ import { assetsSchema, assetKeywords } from "./asset";
 import { requirementsSchema, requirementKeywords } from "./requirements";
 import { pathVariablesSchema, pathVariableKeywords } from "./variables";
 import { officialSelectionsSchema, officialSelectionsKeywords } from "./officialSelections";
+import { gameConfigSchemaSchema, gameConfigSchemaKeywords } from "./gameConfigSchema";
 import { nullable } from "../../../../../util-types/json-schema";
 
 const pieceDefinitionSchema: JSONSchemaType<
@@ -36,6 +37,11 @@ export const engineSchema: JSONSchemaType<RosterLockEngineConfig> = {
       additionalProperties: pieceDefinitionSchema
     },
     officialSelections: nullable(officialSelectionsSchema),
+    // A valid JSON Schema for an object (see ./gameConfigSchema.ts). The
+    // lock's gameConfig is checked against it at the lock's root (see
+    // ../../game-config.ts); the game launcher plugin still checks gameConfig
+    // against its own copy too.
+    gameConfigSchema: nullable(gameConfigSchemaSchema),
   }
 }
 
@@ -44,5 +50,6 @@ export const engineKeywords = [
   ...requirementKeywords,
   ...assetKeywords,
   ...officialSelectionsKeywords,
+  ...gameConfigSchemaKeywords,
 ]
 

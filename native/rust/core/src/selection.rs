@@ -460,6 +460,44 @@ fn normal(
 
 // ---------------------------------------------------------------- runSelection
 
+/// A mandatory piece's own required pieces are what its roster entry expects
+/// - nobody's around to choose a "selectable" one, so those stay empty.
+fn resolve_mandatory_piece(config: &Value, piece_type: &str, piece_id: &str) -> Result<Value, Error> {
+    let piece = config["rosters"][piece_type]
+        .as_array()
+        .and_then(|roster| roster.iter().find(|p| p["id"].as_str() == Some(piece_id)))
+        .ok_or_else(|| err(format!("Piece {piece_id} is not in the {piece_type} roster")))?;
+    let mut required = Map::new();
+    for required_type in as_array(
+        &config["engine"]["pieceDefinitions"][piece_type]["requires"],
+        "requires",
+    )? {
+        let required_type = required_type
+            .as_str()
+            .ok_or_else(|| err("requires must be strings"))?;
+        let requirement = piece["requiredPieces"]
+            .get(required_type)
+            .filter(|v| !v.is_null())
+            .ok_or_else(|| {
+                err(format!(
+                    "Piece {piece_id} is missing required piece type {required_type}"
+                ))
+            })?;
+        let mandatory = as_array(&requirement["expected"], "expected")?
+            .iter()
+            .map(|id| {
+                let id = id.as_str().ok_or_else(|| err("expected must be strings"))?;
+                resolve_mandatory_piece(config, required_type, id)
+            })
+            .collect::<Result<Vec<Value>, Error>>()?;
+        required.insert(
+            required_type.to_string(),
+            json!({ "mandatory": mandatory, "selectable": [] }),
+        );
+    }
+    Ok(json!({ "id": piece_id, "required": required }))
+}
+
 /// `user_inputs` maps PlayerId to `{ userSelection, randomSeed }`;
 /// `game_controlled` maps piece type to the game's own picks. Returns the
 /// FinalSelection.
@@ -492,15 +530,29 @@ pub fn run_selection(
     for piece_type in js_keys(definitions) {
         match strategy_of(config, &piece_type)? {
             "on demand" => continue,
+            // Nobody picks a mandatory piece: every machine downloads the
+            // whole roster for that type, so it's a shared selection of every
+            // piece, in roster order.
             "mandatory" => {
-                if config["rosters"]
+                let roster = config["rosters"]
                     .get(&piece_type)
-                    .is_none_or(Value::is_null)
-                {
-                    return Err(err(format!(
-                        "Missing roster for mandatory piece {piece_type}"
-                    )));
-                }
+                    .filter(|v| !v.is_null())
+                    .ok_or_else(|| {
+                        err(format!("Missing roster for mandatory piece {piece_type}"))
+                    })?;
+                let pieces = as_array(roster, "roster")?
+                    .iter()
+                    .map(|piece| {
+                        let id = piece["id"]
+                            .as_str()
+                            .ok_or_else(|| err("piece id must be a string"))?;
+                        resolve_mandatory_piece(config, &piece_type, id)
+                    })
+                    .collect::<Result<Vec<Value>, Error>>()?;
+                final_selection.insert(
+                    piece_type,
+                    json!({ "type": "shared", "value": pieces }),
+                );
                 continue;
             }
             _ => {}

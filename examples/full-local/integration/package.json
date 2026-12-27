@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/full-local-integration",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
   "description": "Orchestrates the full-local example: its services (local processes or docker compose), match-agent, and headless game clients",
   "license": "JSON",

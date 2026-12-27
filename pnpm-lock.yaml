@@ -1051,6 +1051,9 @@ importers:
 
   examples/full-local/integration:
     dependencies:
+      '@roster-lock/example-utils':
+        specifier: workspace:*
+        version: link:../../utils
       commander:
         specifier: ^14.0.3
         version: 14.0.3
@@ -1094,6 +1097,9 @@ importers:
 
   examples/godot/integration:
     dependencies:
+      '@roster-lock/example-utils':
+        specifier: workspace:*
+        version: link:../../utils
       '@roster-lock/shared':
         specifier: workspace:*
         version: link:../../../core/shared
@@ -1131,6 +1137,9 @@ importers:
 
   examples/mugen/integration:
     dependencies:
+      '@roster-lock/example-utils':
+        specifier: workspace:*
+        version: link:../../utils
       '@roster-lock/ts-client':
         specifier: workspace:*
         version: link:../../../client/typescript
@@ -1156,6 +1165,9 @@ importers:
 
   examples/mugen/playwright:
     dependencies:
+      '@roster-lock/example-utils':
+        specifier: workspace:*
+        version: link:../../utils
       '@roster-lock/types':
         specifier: workspace:*
         version: link:../../../core/types
@@ -1471,6 +1483,22 @@ importers:
       vitest:
         specifier: ^4.1.5
         version: 4.1.9(@types/node@22.20.0)(jsdom@27.4.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
+
+  examples/utils:
+    dependencies:
+      tsx:
+        specifier: ^4.22.4
+        version: 4.22.4
+    devDependencies:
+      '@types/node':
+        specifier: ^22.14.1
+        version: 22.20.0
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
 
   github-pages:
     devDependencies:

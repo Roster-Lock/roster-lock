@@ -1,0 +1,27 @@
+{
+  "name": "@roster-lock/example-utils",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Helpers shared by the examples' integration scripts: starting an example's services (bare metal or docker compose), env files, child processes and relay admin calls",
+  "license": "JSON",
+  "type": "commonjs",
+  "exports": {
+    "./integration": {
+      "types": "./src/integration/index.ts",
+      "default": "./dist/integration/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rimraf ./dist && tsc",
+    "prepare": "pnpm run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "tsx": "^4.22.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.1",
+    "rimraf": "^6.1.3",
+    "typescript": "^7.0.2"
+  }
+}

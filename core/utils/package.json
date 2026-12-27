@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/utils",
-  "version": "2.1.0",
+  "version": "2.2.1",
   "description": "Utilities used in multiple roster lock parts",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
+    "@noble/post-quantum": "0.8.0",
     "path-to-regexp": "^8.4.2"
   }
 }

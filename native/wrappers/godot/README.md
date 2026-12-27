@@ -27,7 +27,7 @@ room.failed.connect(func(reason): print("room failed: ", reason))
 error = room.start({
 	"relayUrl": "https://relay.example",
 	"roomId": room_id,              # from your matchmaker
-	"privateKey": machine_key_hex,  # this machine's Ed25519 key
+	"privateKey": machine_key_hex,  # this machine's key (RosterLockMachineKey)
 	"playerSelections": {"0": {...}},
 	"lock": FileAccess.get_file_as_string("res://my-game.lock.json"),  # text or Dictionary
 }, pieces)

@@ -10,11 +10,20 @@ CREATE TABLE IF NOT EXISTS admins (
 CREATE TABLE IF NOT EXISTS matchmakers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  public_key TEXT NOT NULL UNIQUE,
+  public_key TEXT NOT NULL,
   registered_at TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active',
   updated_at TEXT NOT NULL
 );
+
+-- Post-quantum machine keys (ed25519-mldsa44:..., 2704 characters) are too
+-- big for a btree index on the key itself - Postgres caps an index row at
+-- 2704 bytes and hex doesn't compress. Uniqueness is on the key's SHA-256,
+-- and lookups by key use a hash index, which only stores the key's hash.
+CREATE UNIQUE INDEX IF NOT EXISTS matchmakers_public_key_sha256
+  ON matchmakers (sha256(public_key::bytea));
+CREATE INDEX IF NOT EXISTS matchmakers_public_key_lookup
+  ON matchmakers USING hash (public_key);
 
 CREATE TABLE IF NOT EXISTS room_stats (
   room_id TEXT PRIMARY KEY,

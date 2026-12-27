@@ -40,7 +40,8 @@ int main(int argc, char **argv) {
   /* machine keys */
   char *generated = NULL, *signature = NULL, *signature_again = NULL;
   CHECK(rl_generate_private_key(&generated) == RL_OK);
-  CHECK(generated && strlen(generated) == 64);
+  /* post-quantum by default: "ed25519-mldsa44:" + 64 bytes of seeds */
+  CHECK(generated && strncmp(generated, "ed25519-mldsa44:", 16) == 0 && strlen(generated) == 16 + 128);
   CHECK(rl_sign_service_request(PRIVATE_KEY, "{\"service\":\"x\",\"t\":1.0}", &signature) == RL_OK);
   CHECK(signature && strlen(signature) == 128);
   /* canonical JSON: key order and 1.0 vs 1 don't change the signature */

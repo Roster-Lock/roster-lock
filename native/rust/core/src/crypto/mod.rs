@@ -1,11 +1,18 @@
-//! Crypto primitives (room protocol 2.3): Ed25519 signatures over canonical
-//! JSON, and AES-256-GCM with a key commitment for the selection commits.
+//! Crypto primitives (room protocol 2.3): signatures over canonical JSON
+//! (Ed25519, or the post-quantum hybrid Ed25519 + ML-DSA-44 - keys name their
+//! algorithm), and AES-256-GCM with a key commitment for the selection commits.
+
+mod signature;
+
+pub use signature::{
+    parse_signature_key, private_key_from_random, public_key_hex, sign, verify, ParsedSignatureKey,
+    SignatureAlgorithm, DEFAULT_SIGNATURE_ALGORITHM,
+};
 
 use crate::canonical_json;
 use crate::Error;
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -16,41 +23,9 @@ fn hex_bytes<const N: usize>(hex_string: &str, what: &str) -> Result<[u8; N], Er
         .map_err(|_| Error::new(format!("{what} must be {N} bytes")))
 }
 
-/// Ed25519 over utf8(canonical(message)), as hex. Keys are the raw 32 bytes in hex.
-pub fn sign(private_key_hex: &str, message: &Value) -> Result<String, Error> {
-    let key = SigningKey::from_bytes(&hex_bytes::<32>(private_key_hex, "private key")?);
-    let signature = key.sign(canonical_json::to_string(message).as_bytes());
-    Ok(hex::encode(signature.to_bytes()))
-}
-
 /// Bytes as lowercase hex.
 pub fn hex_encode(bytes: &[u8]) -> String {
     hex::encode(bytes)
-}
-
-/// The public key (hex) for a private key (hex).
-pub fn public_key_hex(private_key_hex: &str) -> Result<String, Error> {
-    let key = SigningKey::from_bytes(&hex_bytes::<32>(private_key_hex, "private key")?);
-    Ok(hex::encode(key.verifying_key().to_bytes()))
-}
-
-/// Whether `signature_hex` is `public_key_hex`'s signature of canonical(message).
-/// Malformed keys or signatures are simply invalid, as in the TS version.
-pub fn verify(public_key_hex: &str, signature_hex: &str, message: &Value) -> bool {
-    let Ok(public_key) = hex_bytes::<32>(public_key_hex, "public key") else {
-        return false;
-    };
-    let Ok(signature) = hex_bytes::<64>(signature_hex, "signature") else {
-        return false;
-    };
-    let Ok(key) = VerifyingKey::from_bytes(&public_key) else {
-        return false;
-    };
-    key.verify(
-        canonical_json::to_string(message).as_bytes(),
-        &Signature::from_bytes(&signature),
-    )
-    .is_ok()
 }
 
 /// The message a machine signs to authenticate on the room routes (protocol 3.2).
@@ -127,20 +102,5 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("key commitment"));
-    }
-
-    #[test]
-    fn signs_and_verifies_canonical_json() {
-        let private = "11".repeat(32);
-        let public = hex::encode(
-            SigningKey::from_bytes(&[0x11; 32])
-                .verifying_key()
-                .to_bytes(),
-        );
-        let message = room_auth_message("room", &public, 1765000000000);
-        let signature = sign(&private, &message).unwrap();
-        assert!(verify(&public, &signature, &message));
-        assert!(!verify(&public, &signature, &json!({ "other": true })));
-        assert!(!verify(&public, "zz", &message));
     }
 }

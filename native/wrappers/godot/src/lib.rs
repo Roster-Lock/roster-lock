@@ -127,7 +127,8 @@ fn real_path(path: &str) -> PathBuf {
 
 // ---------------------------------------------------------------- RosterLockMachineKey
 
-/// This machine's identity to Roster Lock services: an Ed25519 key that signs
+/// This machine's identity to Roster Lock services: a post-quantum key
+/// (Ed25519 + ML-DSA-44; older plain Ed25519 keys still load) that signs
 /// requests to the relay (done for you by RosterLockRoom), a matchmaker and
 /// a game coordinator. It's for those requests only - a game's own
 /// cryptography should use a crypto library.
@@ -160,13 +161,13 @@ impl RosterLockMachineKey {
             .map(|_| Gd::from_object(RosterLockMachineKey { private_key }))
     }
 
-    /// The private key as hex, to save and for RosterLockRoom's request.
+    /// The private key, to save and for RosterLockRoom's request.
     #[func]
     fn private_key(&self) -> GString {
         self.private_key.as_str().into()
     }
 
-    /// The public key as hex: how services know this machine.
+    /// The public key: how services know this machine.
     #[func]
     fn public_key(&self) -> GString {
         roster_lock::core::crypto::public_key_hex(&self.private_key)
@@ -175,7 +176,7 @@ impl RosterLockMachineKey {
             .into()
     }
 
-    /// Signs a service request: Ed25519 over the canonical JSON of
+    /// Signs a service request with the key's algorithm over the canonical JSON of
     /// `message` (keys sorted, whole-number floats as integers), as hex -
     /// what the services verify. "" if `message` can't be JSON.
     #[func]

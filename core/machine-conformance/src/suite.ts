@@ -91,27 +91,35 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       }
     });
 
-    describe("Ed25519 room auth (protocol 3.2)", () => {
+    describe("Room auth signatures (protocol 2.3, 3.2)", () => {
       const TIMESTAMP = 1765000000000;
       const ROOM_ID = "3f1b2c1e-0000-4000-8000-000000000000";
+      const ALGORITHMS = ["ed25519", "ed25519-mldsa44"] as const;
 
       check("signs the room auth message byte-for-byte like the reference", "signRoomAuth", async () => {
-        for(let i = 0; i < 5; i++){
-          const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair();
-          await expectSameAsReference("signRoomAuth", {
-            privateKey: keys.privateSigningKey, publicKey: keys.publicVerificationKey,
-            roomId: ROOM_ID, timestamp: TIMESTAMP + i,
-          });
+        for(const algorithm of ALGORITHMS){
+          for(let i = 0; i < 5; i++){
+            const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair(algorithm);
+            await expectSameAsReference("signRoomAuth", {
+              privateKey: keys.privateSigningKey, publicKey: keys.publicVerificationKey,
+              roomId: ROOM_ID, timestamp: TIMESTAMP + i,
+            });
+          }
         }
       });
 
       check("verifies reference signatures and rejects tampered ones", "verifySignature", async () => {
-        const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair();
-        for(const { value } of JSON_VALUES.filter((c) => !c.rejectable)){
-          const signature = await SIGNATURE_ASYMMETRIC.createSignature(keys.privateSigningKey, value);
-          await expectSameAsReference("verifySignature", { publicKey: keys.publicVerificationKey, signature, message: value });
-          const tampered = (signature[0] === "0" ? "1" : "0") + signature.slice(1);
-          await expectSameAsReference("verifySignature", { publicKey: keys.publicVerificationKey, signature: tampered, message: value });
+        const flip = (hex: string, at: number) => hex.slice(0, at) + (hex[at] === "0" ? "1" : "0") + hex.slice(at + 1);
+        for(const algorithm of ALGORITHMS){
+          const keys = await SIGNATURE_ASYMMETRIC.generateKeyPair(algorithm);
+          for(const { value } of JSON_VALUES.filter((c) => !c.rejectable)){
+            const signature = await SIGNATURE_ASYMMETRIC.createSignature(keys.privateSigningKey, value);
+            await expectSameAsReference("verifySignature", { publicKey: keys.publicVerificationKey, signature, message: value });
+            // The first and last characters: for the hybrid, one in each half.
+            for(const at of [0, signature.length - 1]){
+              await expectSameAsReference("verifySignature", { publicKey: keys.publicVerificationKey, signature: flip(signature, at), message: value });
+            }
+          }
         }
       });
     });

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/machine-conformance",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Black-box test suite that any room client (the TS match-agent, the Rust native library) runs through an adapter process to prove it computes the same results and speaks the same room protocol.",
   "type": "module",

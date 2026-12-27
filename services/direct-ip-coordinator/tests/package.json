@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/direct-ip-coordinator-tests",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "End-to-end tests for the direct-IP coordinator: runs the real server (wrangler, locally) and two real clients against it, then plays a game connection over whatever route they were given.",
   "license": "JSON",

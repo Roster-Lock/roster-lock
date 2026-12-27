@@ -1,4 +1,4 @@
-
+import type { SchemaObject } from "ajv";
 import {
   PieceType, Count, Sha256
 } from "../shared";
@@ -22,7 +22,25 @@ export type RosterLockEngineConfig = {
   list are still valid, they just won't be offered by that UI.
   */
   officialSelections?: Array<{ tag: string, hash: Sha256 }>,
+  /*
+  A JSON Schema (draft-07, for an object) for the game's own match settings (round count, round time,
+  ...) - usually copied from the game launcher plugin the same way
+  pieceDefinitions are, so an editor can render the lock's `gameConfig` form
+  (and prefill it from the schema's `default`s) without the plugin installed.
+  The values themselves are the lock's top-level `gameConfig`, which the lock
+  validator checks against this schema. The plugin still checks them against
+  its own copy too before running anything, since this copy is only as
+  trustworthy as whoever wrote the lock.
+  */
+  gameConfigSchema?: SchemaObject,
 };
+
+// A lock's `gameConfig` values. Plain JSON - the lock is hashed and shipped as
+// JSON, so nothing else fits.
+// Spelled out here rather than imported from @roster-lock/utils (which
+// depends on this package, not the other way around).
+type GameConfigJSONValue = string | number | boolean | null | Array<GameConfigJSONValue> | GameConfigJSONObject;
+export type GameConfigJSONObject = { [key: string]: GameConfigJSONValue | undefined };
 
 export type AssetClassification = "logic" | "media" | "doc";
 export type EngineAssetDefinition = {

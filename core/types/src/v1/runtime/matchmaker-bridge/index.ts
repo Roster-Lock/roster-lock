@@ -30,7 +30,7 @@ export type InstallGameLauncherPluginResponse = {};
 // already has installed, so a matchmaker's room UI can tell a user "you
 // don't have this one yet" without ever touching match-agent itself.
 // gameConfigSchema is included so a matchmaker can render the room-shared
-// settings a game launcher needs (e.g. ikemen-go's teamMode/roundTime/rounds)
+// settings a game launcher needs (e.g. game-launcher-headless's winners)
 // as a real form (e.g. via rjsf) instead of asking the user for raw JSON -
 // it's already public (GameLauncherPlugin.gameConfigSchema, exposed by match-
 // agent's own /v1/game-launcher/available route), just not previously carried
@@ -58,7 +58,7 @@ export type RequestSelectionRequest = { rosterLockConfig: RosterLockV1Config, nu
 export type RequestSelectionResponse = Record<number, UserSelection>;
 
 // updateGameLauncherSettings(pluginName, gameConfig) - room-shared settings a
-// game launcher needs before it can start (e.g. ikemen-go's teamMode). The
+// game launcher needs before it can start (e.g. game-launcher-headless's winners). The
 // host holds onto this and folds it into the eventual
 // /v1/game-launcher/:pluginName/start call it makes later, since the host
 // (not the guest) is the one that ends up calling that route.
@@ -67,8 +67,8 @@ export type UpdateGameLauncherSettingsResponse = {};
 
 // validateGameConfig(pluginName, gameConfig, rosterConfig) - asks the host to run the installed
 // plugin's own GameLauncherPlugin.validateGameConfig (if it has one) against a proposed
-// gameConfig/rosterConfig pairing, before a room is created - e.g. catching a teamMode override
-// that's incompatible with the roster's selection config. problems is empty both when the plugin
+// gameConfig/rosterConfig pairing, before a room is created - e.g. ikemen-go catching a roster whose
+// gameConfig teamMode is incompatible with its selection config. problems is empty both when the plugin
 // has no such hook and when it found nothing wrong - a matchmaker UI doesn't need to tell those
 // apart, only whether it's safe to proceed.
 export type ValidateGameConfigRequest = { pluginName: string, gameConfig: unknown, rosterConfig: RosterLockV1Config };

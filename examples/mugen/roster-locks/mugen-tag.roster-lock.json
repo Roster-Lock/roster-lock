@@ -161,16 +161,153 @@
             ]
           }
         ]
+      },
+      "motif": {
+        "selectionStrategy": "mandatory",
+        "requires": [],
+        "pathVariables": [],
+        "assets": [
+          {
+            "name": "definition",
+            "classification": "logic",
+            "count": 1,
+            "glob": [
+              "system.def"
+            ]
+          },
+          {
+            "name": "screens",
+            "classification": "logic",
+            "count": [
+              0,
+              "*"
+            ],
+            "glob": [
+              "**/*.def"
+            ]
+          },
+          {
+            "name": "scripts",
+            "classification": "logic",
+            "count": [
+              0,
+              "*"
+            ],
+            "glob": [
+              "**/*.air",
+              "**/*.lua",
+              "**/*.zss"
+            ]
+          },
+          {
+            "name": "sprites",
+            "classification": "media",
+            "count": [
+              1,
+              "*"
+            ],
+            "glob": [
+              "**/*.sff"
+            ]
+          },
+          {
+            "name": "sounds",
+            "classification": "media",
+            "count": [
+              0,
+              "*"
+            ],
+            "glob": [
+              "**/*.snd",
+              "**/*.wav",
+              "**/*.mp3",
+              "**/*.ogg",
+              "**/*.flac"
+            ]
+          },
+          {
+            "name": "fonts",
+            "classification": "media",
+            "count": [
+              0,
+              "*"
+            ],
+            "glob": [
+              "**/*.fnt",
+              "**/*.ttf",
+              "**/*.otf"
+            ]
+          },
+          {
+            "name": "images",
+            "classification": "media",
+            "count": [
+              0,
+              "*"
+            ],
+            "glob": [
+              "**/*.png",
+              "**/*.act",
+              "**/*.bmp"
+            ]
+          },
+          {
+            "name": "docs",
+            "classification": "doc",
+            "count": [
+              0,
+              "*"
+            ],
+            "glob": [
+              "**/*.txt",
+              "**/*.md"
+            ]
+          }
+        ]
       }
+    },
+    "gameConfigSchema": {
+      "type": "object",
+      "title": "Ikemen GO Match Settings",
+      "description": "Set by the roster author; every match played with this roster uses these.",
+      "properties": {
+        "teamMode": {
+          "type": "string",
+          "title": "Team Mode",
+          "enum": [
+            "single",
+            "tag",
+            "turns"
+          ],
+          "default": "single",
+          "description": "Applies to both sides. Has to match the selection config's tag in engine.officialSelections, when it has one."
+        },
+        "roundTime": {
+          "type": "integer",
+          "minimum": -1,
+          "default": -1,
+          "title": "Round Time",
+          "description": "Round time in ticks; -1 disables the timer."
+        },
+        "rounds": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3,
+          "title": "Rounds",
+          "description": "Number of rounds before Ikemen quits."
+        }
+      },
+      "required": [
+        "teamMode",
+        "roundTime",
+        "rounds"
+      ],
+      "additionalProperties": false
     },
     "officialSelections": [
       {
         "tag": "single",
         "hash": "d9dfff34a6ba6b1a45206616e4f7b4262889a0b05634ca6095b13defbacb35d7"
-      },
-      {
-        "tag": "simul",
-        "hash": "004cbd6f1fbea7d9781235d71e0217ce89537d584622f1e0eb4f6f5c8d26f98c"
       },
       {
         "tag": "tag",
@@ -375,10 +512,20 @@
         },
         "requiredPieces": {}
       }
-    ]
+    ],
+    "motif": []
   },
   "selection": {
     "piece": {
+      "character": {
+        "type": "normal",
+        "validation": {
+          "count": 3,
+          "unique": false,
+          "banList": [],
+          "customValidation": []
+        }
+      },
       "stage": {
         "type": "normal",
         "validation": {
@@ -390,15 +537,6 @@
         "mergeAlgorithm": {
           "src": "democracy-random.js"
         }
-      },
-      "character": {
-        "type": "normal",
-        "validation": {
-          "count": 3,
-          "unique": false,
-          "banList": [],
-          "customValidation": []
-        }
       }
     },
     "globalValidation": [],
@@ -408,5 +546,10 @@
       }
     }
   },
-  "pieceMeta": {}
+  "pieceMeta": {},
+  "gameConfig": {
+    "teamMode": "tag",
+    "roundTime": -1,
+    "rounds": 3
+  }
 }

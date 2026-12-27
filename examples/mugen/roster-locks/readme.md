@@ -75,16 +75,15 @@ Both piece types declare a `defName` path variable, and the `definition` asset i
 
 ## Selection configs
 
-One lock per Ikemen team mode, differing only in how many characters a player picks:
+One lock per Ikemen team mode ikemen-go supports (no `simul`), differing only in how many characters a player picks:
 
 | lock | picks per player | tag |
 |---|---|---|
 | `mugen-single.roster-lock.json` | 1 | `single` |
-| `mugen-simul.roster-lock.json` | 2 | `simul` |
 | `mugen-tag.roster-lock.json` | 3 | `tag` |
 | `mugen-turns.roster-lock.json` | 4 | `turns` |
 
-All four hashes are registered in `engine.officialSelections` in *every* lock, so a
+All three hashes are registered in `engine.officialSelections` in *every* lock, so a
 matchmaker holding any one of them can recognise the others. The tags are Ikemen's own
 `TeamMode` names because the plugin looks the room's selection hash up in that list and
 uses the tag as `-tmode`.

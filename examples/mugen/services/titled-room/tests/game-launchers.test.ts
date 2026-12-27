@@ -54,24 +54,33 @@ function loadLock(mode: string): RosterLockV1Config {
 }
 
 describe("assertGameConfigValid", () => {
-  const validGameConfig = { teamMode: "single", roundTime: -1, rounds: 3 };
+  // ikemen-go takes every match setting from the lock's gameConfig, so a room's own
+  // gameConfig is always empty.
+  function withLockGameConfig(lock: RosterLockV1Config, settings: Record<string, unknown>){
+    lock.gameConfig = { ...lock.gameConfig, ...settings } as never;
+    return lock;
+  }
 
   it("rejects a teamMode/selection-config mismatch via the plugin's real validator", async () => {
     await expect(
-      assertGameConfigValid(IKEMEN_PLUGIN_NAME, { ...validGameConfig, teamMode: "single" }, loadLock("tag"))
+      assertGameConfigValid(IKEMEN_PLUGIN_NAME, {}, withLockGameConfig(loadLock("tag"), { teamMode: "single" }))
     ).rejects.toThrow(/"single" team mode expects exactly 1 character/);
   });
 
-  it("accepts a compatible gameConfig/rosterConfig pairing", async () => {
-    await expect(
-      assertGameConfigValid(IKEMEN_PLUGIN_NAME, validGameConfig, loadLock("single"))
-    ).resolves.toBeUndefined();
+  it("accepts the published locks with an empty room gameConfig", async () => {
+    await expect(assertGameConfigValid(IKEMEN_PLUGIN_NAME, {}, loadLock("single"))).resolves.toBeUndefined();
   });
 
-  it("rejects an explicit \"simul\" override the same way the client-side check would", async () => {
+  it("rejects a room trying to set match settings - the lock decides", async () => {
     await expect(
-      assertGameConfigValid(IKEMEN_PLUGIN_NAME, { ...validGameConfig, teamMode: "simul" }, loadLock("tag"))
-    ).rejects.toThrow(/teamMode/);
+      assertGameConfigValid(IKEMEN_PLUGIN_NAME, { rounds: 1 }, loadLock("single"))
+    ).rejects.toThrow(/a room can't set them/);
+  });
+
+  it("rejects \"simul\" pinned in the lock the same way the client-side check would", async () => {
+    await expect(
+      assertGameConfigValid(IKEMEN_PLUGIN_NAME, {}, withLockGameConfig(loadLock("tag"), { teamMode: "simul" }))
+    ).rejects.toThrow(/doesn't support "simul" team mode yet/);
   });
 
   it("passes through unchecked for a plugin name other than ikemen-go", async () => {

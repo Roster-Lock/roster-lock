@@ -143,7 +143,7 @@ export function CreateRoomPage() {
     setValidationProblems([]);
     try {
       // Ask the host to run the real plugin's validateGameConfig (if it has one) - e.g. ikemen-go
-      // rejecting a teamMode override that's incompatible with the roster's selection config -
+      // rejecting a roster whose gameConfig doesn't fit its selection config -
       // before this room is ever submitted, not just after the matchmaker rejects it. The
       // matchmaker itself re-checks this too (see titled-room's pluginValidators.ts), so this
       // client-side pass is a UX improvement, not the only enforcement.

@@ -78,6 +78,41 @@ $CLI engine add-asset stage art --draft "$DRAFT" \
 $CLI engine add-asset stage docs --draft "$DRAFT" \
   --classification doc --count 0:'*' --glob '**/*.txt'
 
+# --- motif -----------------------------------------------------------------
+# Ikemen's screenpack: system.def plus the lifebars/fonts/sounds it references.
+# "mandatory" - nobody picks it; every player downloads whatever's in the roster.
+# This example lists none (players keep their install's own motif); the
+# ikemen-go plugin accepts at most one and passes it as -r <folder>/system.def.
+$CLI engine add-piece-type motif --draft "$DRAFT" --strategy mandatory
+
+# First, so the root system.def lands here rather than in "screens" below (a
+# file goes to the first asset whose glob matches).
+$CLI engine add-asset motif definition --draft "$DRAFT" \
+  --classification logic --count 1 --glob 'system.def'
+$CLI engine add-asset motif screens --draft "$DRAFT" \
+  --classification logic --count 0:'*' --glob '**/*.def'
+$CLI engine add-asset motif scripts --draft "$DRAFT" \
+  --classification logic --count 0:'*' --glob '**/*.air' --glob '**/*.lua' --glob '**/*.zss'
+$CLI engine add-asset motif sprites --draft "$DRAFT" \
+  --classification media --count 1:'*' --glob '**/*.sff'
+$CLI engine add-asset motif sounds --draft "$DRAFT" \
+  --classification media --count 0:'*' \
+  --glob '**/*.snd' --glob '**/*.wav' --glob '**/*.mp3' --glob '**/*.ogg' --glob '**/*.flac'
+$CLI engine add-asset motif fonts --draft "$DRAFT" \
+  --classification media --count 0:'*' --glob '**/*.fnt' --glob '**/*.ttf' --glob '**/*.otf'
+$CLI engine add-asset motif images --draft "$DRAFT" \
+  --classification media --count 0:'*' --glob '**/*.png' --glob '**/*.act' --glob '**/*.bmp'
+$CLI engine add-asset motif docs --draft "$DRAFT" \
+  --classification doc --count 0:'*' --glob '**/*.txt' --glob '**/*.md'
+
+# --- game config -----------------------------------------------------------
+# Every match on these locks uses the lock's gameConfig - a room can't change
+# it. game-config-schema.json is the ikemen-go plugin's schema (its
+# test/engineConfig.test.ts checks it hasn't drifted); setting it fills in
+# gameConfig from the schema's defaults. Each published lock below then sets
+# teamMode to its own mode.
+$CLI engine set-game-config-schema --draft "$DRAFT" --json "$HERE/game-config-schema.json"
+
 # --- portraits ---------------------------------------------------------------
 extract_portrait(){
   local sffPath="$1" spriteKey="$2" outName="$3"
@@ -152,12 +187,14 @@ printf '{"validation":{"count":1,"unique":true,"banList":[],"customValidation":[
 # One selection config per Ikemen team mode, differing only in how many
 # characters a player picks. Each is published as its own lock, because a lock
 # carries exactly one selection config - what ties them together is
-# engine.officialSelections, which lists all four hashes under their tags so a
+# engine.officialSelections, which lists all three hashes under their tags so a
 # matchmaker (or the ikemen-go plugin) can tell which mode a room is running.
 #
 # The tags are Ikemen's own TeamMode names on purpose: the game-launcher plugin
 # looks the room's selection hash up in this list and uses the tag as -tmode.
-MODES="single:1 simul:2 tag:3 turns:4"
+# No "simul": ikemen-go doesn't support it (it needs more than one player per
+# side), so there's no lock for it.
+MODES="single:1 tag:3 turns:4"
 
 set_character_selection(){
   printf '{"validation":{"count":%s,"unique":false,"banList":[],"customValidation":[]}}' "$1" \
@@ -176,14 +213,22 @@ done
 $CLI validate --draft "$DRAFT"
 echo "Wrote $DRAFT"
 
-# Pass 2 - publish one lock per mode. The engine (officialSelections included)
-# and the rosters are identical across all four; only `selection` differs.
+# Pass 2 - publish one lock per mode. The rosters and engine.pieceDefinitions/
+# officialSelections are identical across all three; `selection` and
+# gameConfig.teamMode differ. teamMode has to agree with the
+# selection config's official tag - the plugin refuses a lock where they don't.
+set_team_mode(){
+  $CLI game-config set --draft "$DRAFT" --set "teamMode=$1" > /dev/null
+}
+
 for entry in $MODES; do
   tag="${entry%%:*}"; count="${entry##*:}"
   set_character_selection "$count"
+  set_team_mode "$tag"
   $CLI draft publish "$HERE/mugen-$tag.roster-lock.json" --draft "$DRAFT" > /dev/null
   echo "Published mugen-$tag.roster-lock.json ($count character(s) per player)"
 done
 
 # Leave the draft on "single" so re-running is deterministic.
 set_character_selection 1
+set_team_mode single

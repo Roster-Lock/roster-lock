@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "title": "Ikemen GO Match Settings",
+  "description": "Set by the roster author; every match played with this roster uses these.",
+  "properties": {
+    "teamMode": {
+      "type": "string",
+      "title": "Team Mode",
+      "enum": [
+        "single",
+        "tag",
+        "turns"
+      ],
+      "default": "single",
+      "description": "Applies to both sides. Has to match the selection config's tag in engine.officialSelections, when it has one."
+    },
+    "roundTime": {
+      "type": "integer",
+      "minimum": -1,
+      "default": -1,
+      "title": "Round Time",
+      "description": "Round time in ticks; -1 disables the timer."
+    },
+    "rounds": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 3,
+      "title": "Rounds",
+      "description": "Number of rounds before Ikemen quits."
+    }
+  },
+  "required": [
+    "teamMode",
+    "roundTime",
+    "rounds"
+  ],
+  "additionalProperties": false
+}

@@ -39,7 +39,7 @@ test("connect, then open the menu and navigate pages - keyboard only", async ({ 
   await expect(menu.getByRole("link", { name: "Match Making", exact: true })).toBeFocused();
 
   // Move (arrow keys) - NAV_LINKS order is Match Making, Games, Join
-  // Settings, Game Launchers, Preview Roster, Controls, Connect - five
+  // Settings, Game Launchers, Preview Roster, Controls, Game Tokens, Connect - five
   // presses reaches Controls.
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("link", { name: "Controls", exact: true })).toBeFocused();

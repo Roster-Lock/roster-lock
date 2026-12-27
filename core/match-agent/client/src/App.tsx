@@ -11,6 +11,7 @@ import { MatchMakingPage } from "./pages/MatchMaking";
 import { GameStatusPage } from "./pages/Game";
 import { ControlsPage } from "./pages/Controls";
 import { PreviewRosterPage } from "./pages/PreviewRoster";
+import { GameTokensPage } from "./pages/GameTokens";
 import { NavBar } from "./NavBar";
 import { RequireConnection } from "./components/RequireConnection";
 
@@ -52,6 +53,7 @@ function ConnectOrApp(){
           <Route path="/game" element={<RequireConnection><GameStatusPage /></RequireConnection>} />
           <Route path="/controls" element={<RequireConnection><ControlsPage /></RequireConnection>} />
           <Route path="/preview-roster" element={<RequireConnection><PreviewRosterPage /></RequireConnection>} />
+          <Route path="/game-tokens" element={<RequireConnection><GameTokensPage /></RequireConnection>} />
         </Routes>
       </main>
     </GlobalNavProvider>

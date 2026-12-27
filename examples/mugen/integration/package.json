@@ -1,19 +1,19 @@
 {
   "name": "@roster-lock/mugen-integration",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Orchestrates the mugen example end-to-end: docker services, titled-room/relay/coordinator admin setup, match-agent, and two simulated players launching real Ikemen GO processes",
+  "description": "Orchestrates the mugen example end-to-end: its services (local processes or docker compose) with titled-room registered, match-agent, and two simulated players launching real Ikemen GO processes",
   "license": "JSON",
   "author": "",
   "type": "commonjs",
   "scripts": {
     "cli": "tsx src/index.ts",
     "start": "tsx src/index.ts run",
-    "run-game": "tsx src/index.ts run-game",
-    "server-setup": "tsx src/index.ts server-setup",
+    "start-services": "tsx src/index.ts start-services",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
+    "@roster-lock/example-utils": "workspace:*",
     "@roster-lock/ts-client": "workspace:*",
     "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*",

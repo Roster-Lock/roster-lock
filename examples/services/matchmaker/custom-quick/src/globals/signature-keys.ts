@@ -3,7 +3,8 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import * as path from "node:path";
 import { SIGNATURE } from "@roster-lock/utils";
 
-const SIGNATURE_KEYS_PATH = "/data/signature-keys/matchmaker-keys.json";
+// Where the matchmaker's Ed25519 keys are kept between runs.
+const SIGNATURE_KEYS_PATH = process.env.KEYS_FILE ?? "/data/signature-keys/matchmaker-keys.json";
 async function ensureSignatureKeys(){
   const keys = await readFile(SIGNATURE_KEYS_PATH, "utf8").catch(() => null);
   if(keys) return JSON.parse(keys);

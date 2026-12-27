@@ -73,6 +73,37 @@ export async function releaseCommit(release: JSON_Object, tag: string): Promise<
 const CACHE_MS = 5 * 60 * 1000;
 const cache = new Map<string, { at: number, body: JSON_Object }>();
 
+// Node's fetch rejects every network failure with the same bare "fetch
+// failed" and hides the useful part (ENETUNREACH, ENOTFOUND, a TLS error...)
+// in `cause` - sometimes an AggregateError when both IPv4 and IPv6 were
+// tried. Pull that out so the message says *why*, and say HTTP status for a
+// response that arrived but wasn't ok.
+export function describeFetchError(e: unknown): string {
+  const status = (e as { statusCode?: unknown } | null)?.statusCode;
+  if(typeof status === "number") return `HTTP ${status}`;
+  if(!(e instanceof Error)) return String(e);
+
+  const causes = flattenCauses(e.cause);
+  if(causes.length === 0) return e.message;
+  return `${e.message} (${causes.join("; ")})`;
+}
+
+function flattenCauses(cause: unknown): Array<string> {
+  if(cause === undefined || cause === null) return [];
+  if(cause instanceof AggregateError && cause.errors.length > 0){
+    return cause.errors.flatMap(flattenCauses);
+  }
+  if(!(cause instanceof Error)) return [String(cause)];
+  const code = (cause as { code?: unknown }).code;
+  const message = cause.message;
+  // Node's connect errors already start with their code ("connect
+  // ENETUNREACH 1.2.3.4:443"); don't repeat it.
+  if(typeof code === "string" && !message.includes(code)){
+    return [message ? `${code}: ${message}` : code];
+  }
+  return [message || cause.name];
+}
+
 export async function getJSON(url: string): Promise<JSON_Object> {
   const cached = cache.get(url);
   if(cached !== undefined && Date.now() - cached.at < CACHE_MS) return cached.body;
@@ -92,8 +123,9 @@ export async function getJSON(url: string): Promise<JSON_Object> {
         "ikemen-go: GitHub rate-limited the check for the latest Ikemen GO release. Try again later."
       );
     }
-    const reason = e instanceof Error ? e.message : String(e);
-    throw new Error(`ikemen-go: couldn't reach GitHub to check the latest Ikemen GO release - ${reason}`);
+    throw new Error(
+      `ikemen-go: couldn't reach GitHub to check the latest Ikemen GO release - ${describeFetchError(e)}`
+    );
   });
 
   if(!isJSONObject(body)){

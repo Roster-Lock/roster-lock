@@ -6,7 +6,7 @@ import { useMatchAgent } from "../context/MatchAgentContext";
 import {
   getGameLauncherSettings, setGameLauncherSettings, getGameLauncherVersion, updateGameLauncherBinary,
   validateGameLauncherBinaryLocation, listAvailableGameLaunchers, pickGameLauncherBinaryLocation,
-  listGameLauncherBinaries, removeGameLauncherBinary, DownloadedGameLauncherBinary, ConnectionModeInfo,
+  listGameLauncherBinaries, removeGameLauncherBinary, DownloadedGameLauncherBinary,
   AvailableGameLauncher,
 } from "../api/matchAgent";
 import { MachineSupport } from "./MachineSupport";
@@ -47,7 +47,7 @@ export function GameLauncherSettingsForm({ pluginName }: { pluginName: string })
   // direct-IP coordinator's hosting port and hosting preference. Stored as
   // connectionArgs, by coordinator type; a mode not yet saved shows its
   // defaultArgs.
-  const [connectionModes, setConnectionModes] = useState<Record<string, ConnectionModeInfo>>({});
+  const [connectionModes, setConnectionModes] = useState<AvailableGameLauncher["supportedConnectionModes"]>({});
   const [connectionArgs, setConnectionArgs] = useState<Record<string, unknown>>({});
   const [launcherInfo, setLauncherInfo] = useState<AvailableGameLauncher | null>(null);
   const [busy, setBusy] = useState(false);

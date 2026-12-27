@@ -88,13 +88,39 @@ pub trait ArchiveHandler: Send + Sync {
     ) -> Result<(), Error>;
 }
 
-/// The download plugins a game enabled.
+/// Produces a piece's files itself, for a source that isn't a byte stream
+/// to decompress and unpack - e.g. Steam Workshop, which downloads into a
+/// folder of its own. Hands each regular file to `file(path, contents)`,
+/// like an archive does, so the store still writes, checks paths and
+/// verifies the version. Plugin kind `dl-full`.
+pub trait FullDownload: Send + Sync {
+    fn name(&self) -> &str;
+    fn handles(&self, url: &str) -> bool;
+    /// `progress` takes the fraction done, 0.0 to 1.0.
+    fn fetch(
+        &self,
+        url: &str,
+        progress: &mut dyn FnMut(f64),
+        file: &mut dyn FnMut(&str, &mut dyn Read) -> Result<(), Error>,
+    ) -> Result<(), Error>;
+}
+
+/// The download plugins a game enabled. A source goes to the first `full`
+/// plugin that handles it, otherwise to a protocol and then the
+/// decompressors and archive its file name calls for.
 #[derive(Default)]
 pub struct DownloadPlugins {
+    pub full: Vec<Box<dyn FullDownload>>,
     pub protocols: Vec<Box<dyn DownloadProtocol>>,
     pub decompressors: Vec<Box<dyn Decompressor>>,
     pub archives: Vec<Box<dyn ArchiveHandler>>,
 }
+
+/// The download-failure error when a source's files don't hash to the
+/// version the lock pins. Any source that can change after a roster is
+/// locked can hit it: Steam Workshop only serves an item's latest version,
+/// and an http URL or a git branch can be updated in place.
+pub const VERSION_MISMATCH: &str = "Version Mismatch: this source's files don't match the version the roster lock pins - the source may have been updated since the roster was locked";
 
 impl DownloadPlugins {
     /// The decompressors (outermost first) and archive handler for a
@@ -625,47 +651,57 @@ impl LocalPieceStore {
                 let io = |e: io::Error| Error::new(e.to_string());
                 self.fs.remove_dir_all(&dir).map_err(io)?;
                 self.fs.create_dir_all(&dir).map_err(io)?;
-                let protocol = self
-                    .downloads
-                    .protocols
-                    .iter()
-                    .find(|p| p.handles(source))
-                    .ok_or_else(|| Error::new("No protocol to handle url"))?;
-                let fetched = protocol.fetch(source)?;
-                let (decompressors, archive) = self.downloads.processors_for(&fetched.pathname)?;
-                let total = fetched.total_bytes;
-                let mut on_read = |read: u64| {
-                    let progress = total
-                        .filter(|t| *t > 0)
-                        .map(|t| (read as f64 / t as f64).min(1.0))
-                        .unwrap_or(0.0);
-                    report(
-                        json!({ "type": "download-progress", "pieceType": piece_type, "pieceVersions": versions, "progress": progress }),
-                    );
-                };
-                let mut stream: Box<dyn Read + '_> = Box::new(Counting {
-                    inner: fetched.body,
-                    read: 0,
-                    on_read: &mut on_read,
-                });
-                for decompressor in decompressors {
-                    stream = decompressor.decompress(stream);
-                }
-                archive.extract(stream, &mut |path, contents| {
+                let mut write = |path: &str, contents: &mut dyn Read| -> Result<(), Error> {
                     if let Some(safe) = safe_archive_path(path)? {
                         self.fs
                             .write_file(&format!("{dir}/{safe}"), contents)
                             .map_err(|e| Error::new(e.to_string()))?;
                     }
                     Ok(())
-                })?;
+                };
+                let mut on_progress = |progress: f64| {
+                    report(
+                        json!({ "type": "download-progress", "pieceType": piece_type, "pieceVersions": versions, "progress": progress.clamp(0.0, 1.0) }),
+                    );
+                };
+                if let Some(full) = self.downloads.full.iter().find(|p| p.handles(source)) {
+                    full.fetch(source, &mut on_progress, &mut write)?;
+                } else {
+                    let protocol = self
+                        .downloads
+                        .protocols
+                        .iter()
+                        .find(|p| p.handles(source))
+                        .ok_or_else(|| Error::new("No protocol to handle url"))?;
+                    let fetched = protocol.fetch(source)?;
+                    let (decompressors, archive) =
+                        self.downloads.processors_for(&fetched.pathname)?;
+                    let total = fetched.total_bytes;
+                    let mut on_read = |read: u64| {
+                        on_progress(
+                            total
+                                .filter(|t| *t > 0)
+                                .map(|t| read as f64 / t as f64)
+                                .unwrap_or(0.0),
+                        );
+                    };
+                    let mut stream: Box<dyn Read + '_> = Box::new(Counting {
+                        inner: fetched.body,
+                        read: 0,
+                        on_read: &mut on_read,
+                    });
+                    for decompressor in decompressors {
+                        stream = decompressor.decompress(stream);
+                    }
+                    archive.extract(stream, &mut write)?;
+                }
                 report(
                     json!({ "type": "download-validation", "pieceType": piece_type, "pieceVersions": versions }),
                 );
                 let got =
                     folder_version(self.fs.as_ref(), &dir, definition, &piece["pathVariables"])?;
                 if got.logic != key.logic || got.media != key.media {
-                    return Err(Error::new("Version Mismatch"));
+                    return Err(Error::new(VERSION_MISMATCH));
                 }
                 self.index.complete(&key, source)
             })();
@@ -836,6 +872,7 @@ mod tests {
     #[test]
     fn picks_processors_from_the_file_name() {
         let plugins = DownloadPlugins {
+            full: vec![],
             protocols: vec![],
             decompressors: vec![Box::new(Named("gzip", &[".gz"]))],
             archives: vec![

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from "react";
-import { validateAuthCode } from "@roster-lock/ts-client";
+import { validateAuthCode } from "../api/matchAgent";
 
 export type MatchAgentSettings = {
   url: string,
@@ -68,7 +68,7 @@ export function MatchAgentProvider({ children }: { children: ReactNode }) {
     setConnecting(true);
     setError(null);
     try {
-      const ok = Boolean(await validateAuthCode(target.authCode, target.url));
+      const ok = await validateAuthCode(target.url, target.authCode);
       setConnected(ok);
       if (!ok) setError("Auth code was rejected by match-agent");
       return ok;

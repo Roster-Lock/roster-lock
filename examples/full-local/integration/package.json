@@ -1,8 +1,8 @@
 {
   "name": "@roster-lock/full-local-integration",
-  "version": "1.0.0",
+  "version": "2.0.1",
   "private": true,
-  "description": "Orchestrates the full-local example: docker services, match-agent, and headless game clients",
+  "description": "Orchestrates the full-local example: its services (local processes or docker compose), match-agent, and headless game clients",
   "license": "JSON",
   "author": "",
   "type": "commonjs",
@@ -10,10 +10,11 @@
     "cli": "tsx src/index.ts",
     "start": "tsx src/index.ts run",
     "run-game": "tsx src/index.ts run-game",
-    "server-setup": "tsx src/index.ts server-setup",
+    "start-services": "tsx src/index.ts start-services",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
+    "@roster-lock/example-utils": "workspace:*",
     "commander": "^14.0.3"
   },
   "devDependencies": {

@@ -7,6 +7,7 @@ import { WebSocketRouter } from "./utils/websocket-router";
 import { createV1Routers } from "./router";
 import { getPort, getClientDistDir, getJWTSecret, getOAuthIssuer, getAdminApiKey, getPluginManifestPinSetting } from "./globals";
 import { serveClientAsset } from "./static-client";
+import { handleCors } from "./cors";
 import { migrateModels } from "./models";
 
 // Check keys now rather than on the first admin request: a bad JWT_SECRET
@@ -46,6 +47,8 @@ httpServer.on('upgrade', async (request, socket, head)=>{
   });
 });
 httpServer.on('request', (req, res)=>{
+  // Only the API - the admin client's static files are same-origin.
+  if(req.url?.startsWith("/api/v1") && handleCors(req, res)) return;
   httpRouter.handleRequest({ req, res }, async (err: unknown)=>{
     // No API route matched - fall through to the built admin client (same
     // catch-all shape as relay-server's Cloudflare build serving

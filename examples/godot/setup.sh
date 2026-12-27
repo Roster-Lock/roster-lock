@@ -30,4 +30,4 @@ echo "== importing the Godot project"
 # Godot 4.8 can crash on exit after a gdext project's first headless import;
 # the import itself has finished by then.
 ("$GODOT" --headless --path game --import) >/dev/null 2>&1 || true
-echo "Ready. Start the services with: (cd integration && pnpm services)"
+echo "Ready. Start the services with: (cd integration && pnpm start-services)"

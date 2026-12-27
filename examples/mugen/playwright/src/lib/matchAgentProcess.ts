@@ -1,6 +1,6 @@
 import * as os from "os";
 import * as path from "path";
-import { ProcessGroup, runToCompletion, waitForHttpOk, cleanSpawnEnv } from "../../../integration/src/lib/process-utils";
+import { ProcessGroup, runToCompletion, waitForHttpOk, cleanSpawnEnv } from "@roster-lock/example-utils/integration";
 import { installGameLauncherPlugin, setGameLauncherSettings } from "../../../integration/src/lib/matchAgentGameLauncher";
 import { copyIkemenInstall, setIkemenWindowSize } from "../../../integration/src/lib/ikemenInstall";
 import { REPO_ROOT } from "../../../integration/src/constants";
@@ -71,6 +71,12 @@ export async function startPlayerMatchAgent(
       "--piece-folder", piecesFolder,
       "--plugin-folder", pluginFolder,
       "--config-file", configFile,
+      // The plugins this flow needs are installed from this repo below, and
+      // the relay skips its plugin check (services/env-vars/relay.env).
+      // Syncing to the official manifest and downloading Ikemen first runs
+      // before listen() and blows past waitForHttpOk's timeout.
+      "--no-plugin-sync",
+      "--no-binary-sync",
     ],
     { env: cleanSpawnEnv() }
   );

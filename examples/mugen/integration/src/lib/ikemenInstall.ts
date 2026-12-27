@@ -1,7 +1,7 @@
 import * as os from "os";
 import * as path from "path";
 import { cp, readFile, writeFile } from "fs/promises";
-import { ProcessGroup } from "./process-utils";
+import { ProcessGroup } from "@roster-lock/example-utils/integration";
 
 /**
  * Copies a local Ikemen GO install into a fresh temp directory and returns

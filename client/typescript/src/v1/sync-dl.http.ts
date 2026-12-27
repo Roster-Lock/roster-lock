@@ -20,7 +20,7 @@ export async function syncDownloadOverHTTP(
     playerSelections,
     gameControlledSelections,
   }: RosterLockV1SyncDLRequestUserToClient,
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ): Promise<RosterLockV1SyncDLResult>{
   if(version !== 1) throw new Error(`Unsupported Version ${version}`);
@@ -37,7 +37,7 @@ export async function syncDownloadOverHTTP(
   );
 
 
-  const response = await runFetch(matchAgentAuth, syncDLURL.href, {
+  const response = await runFetch(gameToken, syncDLURL.href, {
     method: "POST",
     body: {
       relay: relay,

@@ -3,16 +3,7 @@ import type { PluginPinOptions } from "../plugin-pin";
 import { ISimpleEventEmitter, createSimpleEmitter } from "@roster-lock/utils";
 import { IFolderDB } from "./FolderDB";
 import { PluginManager } from "@roster-lock/plugin-runtime";
-import { GameEndedResult, GameProcessHandle, HandleFullSelectionArg } from "@roster-lock/types";
-
-// Known upfront (CLI --port) rather than read off a listening socket, so it's
-// a plain value in the common case - getPort() only needs to be lazy for
-// tests that bind an ephemeral port (0) and only learn the real one after
-// server.listen() resolves.
-export type MatchAgentSelfInfo = {
-  authCode: string,
-  getPort: () => number,
-}
+import { GameEndedResult, GameProcessHandle, HandleFullSelectionArg, TrustedGameResult } from "@roster-lock/types";
 
 // pluginName is kept alongside the handle (not just the handleId key) so a
 // process can be listed/identified without a caller having to already know
@@ -30,12 +21,7 @@ export type ProcessHandleEntry = {
 
 // Payload of processEvents' "trustedResult" (and gameProcessesWs's event of
 // the same name) - a result the plugin read from the game itself.
-export type TrustedResult = {
-  handleId: string,
-  pluginName: string,
-  relayRoomId: string,
-  result: GameEndedResult,
-}
+export type TrustedResult = TrustedGameResult;
 
 // What bindStepsToBridge already computes once a room's selection protocol
 // finishes (steps.ts) - saved here, keyed by relayRoomId, so the later,
@@ -52,7 +38,6 @@ export type V1Env = {
   // the official repo and npm unless a test overrides them (see plugin-pin.ts).
   pluginPin: PluginPinOptions,
   pluginRuntime: PluginManager,
-  matchAgent: MatchAgentSelfInfo,
   // The same config file findConfigFile() resolved at startup (see
   // ../../../config/findFile.ts) - carried here so routes can read/write
   // sibling files that should travel with it (e.g. input-bindings.ts),

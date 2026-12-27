@@ -5,35 +5,24 @@
 // @roster-lock/ts-client - see that package's README/index.ts for the
 // asset-loading surface games actually consume.
 
-import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult, ConnectionSetup, TestConnectionResponse } from "@roster-lock/types";
+import {
+  PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult, ConnectionSetup, TestConnectionResponse,
+  GameTokenInfo, CreateGameTokenRequest, CreateGameTokenResponse,
+  AvailableGameLauncher, GameLauncherLocalSettings, PiecePreviewResult, DownloadedGameLauncherBinary,
+  GameProcessSummary, TrustedGameResult, InputBindings, RosterLockFileSummary, RosterLockFolderListing,
+  RelayPluginSyncResult,
+} from "@roster-lock/types";
+
+// Response shapes live in @roster-lock/types so match-agent builds them from
+// the same definitions; re-exported for the pages that import them from here.
+export type {
+  AvailableGameLauncher, GameLauncherLocalSettings, PiecePreviewResult, DownloadedGameLauncherBinary,
+  GameProcessSummary, TrustedGameResult, InputBindings, RosterLockFileSummary, RosterLockFolderListing,
+  RelayPluginSyncResult,
+};
+export type { NavAction, KeyboardBindings, GamepadBindings } from "@roster-lock/types";
 import { MessageBridge } from "@roster-lock/utils";
 
-export type GameLauncherLocalSettings = {
-  binaryLocation?: string,
-  localConfig?: unknown,
-  // This machine's userArgs per connection mode (coordinator type).
-  connectionArgs?: Record<string, unknown>,
-};
-
-// core/types' ConnectionModeOption, as JSON.
-export type ConnectionModeInfo = { title: string, description: string, userArgs: unknown, defaultArgs: unknown };
-
-export type AvailableGameLauncher = {
-  pluginName: string,
-  version: string,
-  // supportedPlatforms: the machines the game runs on, for display.
-  publicInfo: { title: string, description: string, supportedPlatforms: Array<PlatformTarget> },
-  // By coordinator type: each mode's per-machine settings form (userArgs).
-  supportedConnectionModes: Record<string, ConnectionModeInfo>,
-  // Whether it runs on this computer (the plugin's canSupport, checked by
-  // match-agent), with the reason when it doesn't.
-  support: { supported: true } | { supported: false, reason: string },
-  // Whether the plugin downloads its own game (match-agent keeps it current).
-  downloadable: boolean,
-  engineSha: string,
-  gameConfigSchema: unknown,
-  localConfigSchema: unknown,
-};
 
 async function matchAgentFetch(
   matchAgentUrl: string, authCode: string, path: string, init: RequestInit = {}
@@ -153,11 +142,6 @@ export async function validateGameLauncherGameConfig(
 // downloaded yet, null when neither produced anything. A selection UI ranks
 // those differently against the roster author's own humanInfo.image - see
 // match-agent's game-launcher/preview.ts.
-export type PiecePreviewResult = {
-  preview: PiecePreview | null,
-  source: "piece" | "default" | null,
-};
-
 export async function getGameLauncherPreview(
   matchAgentUrl: string, authCode: string, pluginName: string,
   engine: RosterLockV1Config["engine"], pieceType: string, piece: Pick<RosterLockPiece, "version" | "pathVariables">
@@ -187,13 +171,6 @@ export async function updateGameLauncherBinary(
   return res.json();
 }
 
-export type DownloadedGameLauncherBinary = {
-  binaryLocation: string,
-  version: { title: string, id: string } | null,
-  active: boolean,
-  downloadedAt: number | null,
-  lastUsedAt: number | null,
-};
 
 // Everything getBinary has ever put under this plugin's own dataDir (see
 // GameLauncher.listBinaries), so a settings UI can show what's accumulating
@@ -244,24 +221,6 @@ export async function getGameProcessStatus(
   return res.json();
 }
 
-export type GameProcessSummary = {
-  handleId: string,
-  pluginName: string,
-  exited: false | { code: number },
-  relayRoomId: string,
-  // Set once the plugin reported a winner (see TrustedGameResult).
-  result: GameEndedResult | null,
-};
-
-// A result the game-launcher plugin read from the game itself (its
-// gameEnded) - pushed by gameProcessesWs as its own "trustedResult" event.
-export type TrustedGameResult = {
-  handleId: string,
-  pluginName: string,
-  relayRoomId: string,
-  result: GameEndedResult,
-};
-
 export async function listGameProcesses(
   matchAgentUrl: string, authCode: string
 ): Promise<Array<GameProcessSummary>> {
@@ -301,11 +260,6 @@ export async function stopGameLauncher(
     { method: "POST" }
   );
 }
-
-export type NavAction = "select" | "back" | "menu";
-export type KeyboardBindings = Record<NavAction, string>;
-export type GamepadBindings = Record<NavAction, number>;
-export type InputBindings = { keyboard: KeyboardBindings, gamepad: GamepadBindings };
 
 // Stored by match-agent next to its own portable config file (see
 // core/match-agent/src/config/inputBindings.ts), not in this browser's
@@ -351,11 +305,6 @@ export async function readRosterLock(
   return res.json();
 }
 
-export type RosterLockFileSummary =
-  | { name: string, path: string, status: "valid", title: string, engine: { name: string, version: string } }
-  | { name: string, path: string, status: "invalid", reason: string }
-  | { name: string, path: string, status: "other" };
-export type RosterLockFolderListing = { path: string, files: Array<RosterLockFileSummary> };
 
 // Every file directly inside match-agent's configured rosterLockFolder,
 // each already checked (valid roster lock + its engine, invalid + why, or
@@ -381,5 +330,57 @@ export async function testGameLauncherConnection(
       body: JSON.stringify({ connectionConfig }),
     }
   );
+  return res.json();
+}
+
+// Game tokens - what games use instead of the auth code (piece/sync routes
+// only, one engine). See core/match-agent/src/game-tokens/router.ts.
+export async function listGameTokens(matchAgentUrl: string, authCode: string): Promise<Array<GameTokenInfo>> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/admin/game-tokens");
+  return res.json();
+}
+
+export async function createGameToken(
+  matchAgentUrl: string, authCode: string, request: CreateGameTokenRequest
+): Promise<CreateGameTokenResponse> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/admin/game-tokens", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  return res.json();
+}
+
+export async function revokeGameToken(matchAgentUrl: string, authCode: string, id: string): Promise<void> {
+  await matchAgentFetch(matchAgentUrl, authCode, `/admin/game-tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+// True when `authCode` is this match-agent's auth code. Games use a game
+// token instead (see @roster-lock/ts-client's getGameTokenInfo).
+export async function validateAuthCode(matchAgentUrl: string, authCode: string): Promise<boolean> {
+  const url = new URL("/validate-authcode", matchAgentUrl);
+  if (!["http:", "https:"].includes(url.protocol)) {
+    throw new Error("Expecting the match agent url to be http or https");
+  }
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ authCode }),
+  });
+  return (await res.json()) === true;
+}
+
+// Call when the player joins a matchmaking queue on `relayUrl`: the
+// match-agent installs the exact plugin versions that relay pins, so every
+// machine in a room runs the same plugin code. Doing it here keeps slow
+// installs out of the room's connect timeouts; the room only re-checks.
+export async function syncPluginsForRelay(
+  matchAgentUrl: string, authCode: string, relayUrl: string | URL
+): Promise<RelayPluginSyncResult> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/v1/plugins/sync-relay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ relayUrl: new URL(relayUrl).origin }),
+  });
   return res.json();
 }

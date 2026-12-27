@@ -1,4 +1,5 @@
 import { MessageBridge } from "@roster-lock/utils";
+import { GameProcessSummary } from "@roster-lock/types";
 import { HTTPRequestHandler, HTTPError } from "../../../utils/http-router";
 import { WebSocketHandlerCallback } from "../../../utils/websocket-router";
 import { V1Env, TrustedResult } from "../globals/types";
@@ -16,7 +17,7 @@ export const getGameProcessStatus: HTTPRequestHandler = async function(
 
 // Shared by both the HTTP listing below and gameProcessesWs's push updates,
 // so the two stay in the same shape.
-function summarizeProcesses(env: V1Env){
+function summarizeProcesses(env: V1Env): Array<GameProcessSummary> {
   return Array.from(env.processHandles.entries()).map(([handleId, entry]) => ({
     handleId, pluginName: entry.pluginName, exited: entry.handle.exited,
     relayRoomId: entry.relayRoomId, result: entry.result ?? null,

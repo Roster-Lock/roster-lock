@@ -1,3 +1,11 @@
+# The mugen example's services in Docker:
+#   docker compose up --build        (or -d; not --wait, which counts the
+#                                     one-shot below exiting as a failure)
+# register-matchmaker registers titled-room with relay-room once both are
+# healthy, then exits. integration's `pnpm start-services --docker` runs this
+# and stops it on Ctrl+C; without --docker it runs the same services as local
+# processes (the Workers under wrangler dev - integration/src/services.ts),
+# quicker to start.
 name: mugen-example
 
 networks:
@@ -128,3 +136,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # ========================================================================
+  # REGISTER MATCHMAKER - one-shot: registers titled-room's public key with
+  # relay-room's admin API, then exits (examples/utils/docker/register-matchmaker.mjs)
+  # ========================================================================
+  register-matchmaker:
+    image: node:22-slim
+    command: ["node", "/register-matchmaker.mjs"]
+    volumes:
+      - ../utils/docker/register-matchmaker.mjs:/register-matchmaker.mjs:ro
+    environment:
+      - RELAY_SERVER_URL=http://relay-room:80
+      - MATCHMAKER_NAME=titled-room-mugen
+    env_file:
+      # INITIAL_ADMIN_USERNAME/PASSWORD
+      - ./services/env-vars/relay.env
+      # MATCHMAKER_PUBLIC_KEY
+      - ./services/env-vars/titled-room.env
+    networks:
+      - match-lock-network
+    depends_on:
+      relay-room:
+        condition: service_healthy
+      titled-room:
+        condition: service_healthy
+    restart: "no"

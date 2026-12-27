@@ -1,7 +1,9 @@
 # The Godot example's services in Docker, on the ports the game defaults to.
 #   docker compose up --build        (then: godot --path game, once per player)
-# integration's `pnpm services` runs the same four services as local
-# processes instead - quicker to start, and what the tests use.
+# integration's `pnpm start-services --docker` runs this and stops it on
+# Ctrl+C; without --docker it runs the same four services as local processes
+# instead (integration/src/services.ts) - quicker to start, and what the
+# tests use.
 name: godot-example
 
 networks:

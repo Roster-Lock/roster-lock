@@ -113,7 +113,9 @@ export async function fetchPinnedManifest(commit: string, options: PinnedManifes
   return manifest;
 }
 
-export type PluginMismatch = { package: string, installedVersion: string | null, pinnedVersion: string };
+// Defined in @roster-lock/types (the sync-relay response shares it).
+import type { PluginMismatch } from "@roster-lock/types";
+export type { PluginMismatch };
 
 // Local and fast: what differs between the installed plugins and a pinned
 // manifest. Exact versions - a newer plugin is as much a mismatch as an

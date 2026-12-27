@@ -9,34 +9,15 @@ import {
   AnyGameLauncherPlugin, ConnectionConfig, ConnectionSetup, CoordinatorType, StartGameArgs, GameProcessHandle, PlatformTarget,
   SupportCheck,
   RosterLockV1Config, PiecePreview,
+  AvailableGameLauncher, GameLauncherLocalSettings, GameLauncherVersion, DownloadedBinary,
 } from "@roster-lock/types";
+
 import { getPluginModuleByName, getPluginFullOfType } from "./plugin-management";
 import type { PluginManager } from "./PluginHandler";
 
-// What an admin's local match-agent reports back after installing a game-launcher
-// plugin, so it can be submitted to a Room Match Maker's games registry without
-// the registry ever having to install/execute the plugin itself.
-export type AvailableGameLauncher = {
-  pluginName: string,
-  version: string,
-  publicInfo: AnyGameLauncherPlugin["publicInfo"],
-  supportedConnectionModes: AnyGameLauncherPlugin["supportedConnectionModes"],
-  // Whether it runs on this machine (match-agent's own host) - canSupport's
-  // answer. The machines it runs on at all are publicInfo.supportedPlatforms.
-  support: SupportCheck,
-  // Whether the plugin can download its own game executable (getBinary), so
-  // match-agent can keep it current instead of the player picking a folder.
-  downloadable: boolean,
-  engineSha: AnyGameLauncherPlugin["engineSha"],
-  // Room-shared - this is the half that gets submitted to a Room Match Maker's
-  // games registry.
-  gameConfigSchema: AnyGameLauncherPlugin["gameConfigSchema"],
-  // Per-machine - this half never leaves the machine. It's here so a local
-  // settings UI can render a form for it (e.g. "where's your Ikemen binary?"),
-  // not for submission to any registry. Each connection mode's userArgs
-  // (in supportedConnectionModes) is the same kind of per-machine form.
-  localConfigSchema: AnyGameLauncherPlugin["localConfigSchema"],
-};
+// Defined in @roster-lock/types (match-agent's admin API shares them with
+// match-agent-client); re-exported so existing imports keep working.
+export type { AvailableGameLauncher, GameLauncherLocalSettings, GameLauncherVersion, DownloadedBinary };
 
 // The start request names a coordinator this plugin doesn't support, or
 // this machine's settings for it don't fit its userArgs schema - the
@@ -66,46 +47,6 @@ export type StartGameRequest = Omit<StartGameArgs<unknown>, "currentMachine"> & 
   },
 };
 
-// Per-machine settings for one installed game-launcher plugin - binaryLocation
-// plus whatever that plugin's own localConfigSchema describes. Lives under
-// the plugin directory (see GameLauncher.configFilePath), not in match-agent's
-// own config file - it's plugin-runtime's own subtree to own, parallel to
-// data/<package> (dataDirFor-style state) and node_modules/<package> (the
-// installed code itself).
-//
-// binaryLocation may be absolute or relative - see GameLauncher.resolveBinaryLocation
-// for what a relative value resolves against and why (docs/v2/binary-location.md).
-export type GameLauncherLocalSettings = {
-  binaryLocation?: string,
-  localConfig?: unknown,
-  // This machine's userArgs for each of the plugin's connection modes, by
-  // CoordinatorType - layered over the mode's defaultArgs when a game starts.
-  connectionArgs?: Record<CoordinatorType, unknown>,
-};
-
-// Mirrors GameLauncherPlugin's version functions rather than restating their
-// shape, so the interface can't drift from what plugins actually return.
-export type GameLauncherVersion = Awaited<ReturnType<AnyGameLauncherPlugin["getLocalVersion"]>>;
-
-// One subfolder of a plugin's getBinary dataDir (see GameLauncher.getBinary)
-// - "a downloaded binary" is assumed to be exactly that: an immediate
-// subdirectory of dataDir, since that's the only shape getBinary's own
-// return value (one folder per call) and this listing (which only knows
-// about folders, not whatever a plugin chooses to put inside one) can
-// agree on without knowing a plugin's own internal layout.
-export type DownloadedBinary = {
-  binaryLocation: string,
-  // Read fresh via the plugin's own getLocalVersion, not anything
-  // roster-lock tracks itself - this is always the truth about what's
-  // actually in the folder right now, never stale bookkeeping. null if
-  // getLocalVersion rejects it (not a real/readable install - a half
-  // -finished download, a folder someone put something else into).
-  version: GameLauncherVersion | null,
-  // Whether this is the plugin's current active binaryLocation - a UI
-  // listing these can warn before removing the one actually in use,
-  // without having to separately call getLocalSettings itself.
-  active: boolean,
-};
 
 export interface IGameLauncher {
   listAvailable(): Promise<Array<AvailableGameLauncher>>,

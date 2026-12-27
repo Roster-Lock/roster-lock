@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { syncPluginsForRelay } from "@roster-lock/ts-client";
+import { syncPluginsForRelay } from "../api/matchAgent";
 import { MatchRunState } from "../hooks/useMatchRun";
 import { useMatchAgent } from "../context/MatchAgentContext";
 
@@ -15,7 +15,7 @@ export function PluginsOutOfDate({ pluginsOutOfDate }: { pluginsOutOfDate: NonNu
     setStatus("updating");
     setError(null);
     try {
-      await syncPluginsForRelay(pluginsOutOfDate.relayUrl, settings.authCode, settings.url);
+      await syncPluginsForRelay(settings.url, settings.authCode, pluginsOutOfDate.relayUrl);
       setStatus("updated");
     } catch (e) {
       setError((e as Error).message);

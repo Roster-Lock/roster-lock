@@ -11,7 +11,6 @@ function argsFor(gameConfig: Partial<HeadlessGameConfig>, gameEnded = vi.fn()): 
     currentMachine: { machineId: "m1", publicKey: "pk", privateKeyFile: "/tmp/key" },
     allMachines: [],
     rosterConfig: {},
-    matchAgent: { port: 9000, authCode: "auth" },
     gameConfig: gameConfig as HeadlessGameConfig,
     selectionResult: { finalSelection: {}, downloadResults: {} },
     gameEnded,

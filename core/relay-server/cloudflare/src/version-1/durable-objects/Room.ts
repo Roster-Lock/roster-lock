@@ -239,6 +239,10 @@ export class Room {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     const attachment = (ws as any).deserializeAttachment() as WebSocketAttachment | null;
     if (!attachment) return console.error('WebSocket has no attachment');
+    // A message that lands after the room closed - typically a pong for a
+    // ping whose request cleanupRoom already wiped - would otherwise fail
+    // "Invalid request id" and send failRoom after a room that's done.
+    if (await this.isClosed()) return;
     try {
       if(message instanceof ArrayBuffer) throw new Error("Invalid message");
       // finished reflects whether *this* message was the one that completed
@@ -285,9 +289,16 @@ export class Room {
     console.error('WebSocket error:', error);
     const attachment = (ws as any).deserializeAttachment() as WebSocketAttachment | null;
     if (!attachment) return;
+    if (await this.isClosed()) return;
 
     console.error(`Error for machine ${attachment.machineId}:`, error);
     await this.failRoom((error as Error).message, attachment.machineId);
+  }
+
+  // Completed or failed: cleanupRoom deletes 'config' first, in the same
+  // transaction that claims the cleanup.
+  private async isClosed(): Promise<boolean> {
+    return !(await this.state.storage.get<RoomConfig>('config'));
   }
 
 

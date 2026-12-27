@@ -63,7 +63,6 @@ async function buildArgs(
     currentMachine: { machineId: "m1", publicKey: "pk", privateKeyFile: "/tmp/key" },
     allMachines: [],
     rosterConfig: config,
-    matchAgent: { port: 9000, authCode: "auth" },
     gameConfig: options.gameConfig,
     selectionResult: {
       finalSelection: {

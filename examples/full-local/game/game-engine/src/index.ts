@@ -9,6 +9,7 @@ import { GameState, MoveDescription, TurnState, ModifierState } from "./types";
 export type { Room } from "./room";
 export type { MoveDescription, GameState } from "./types";
 export type { PieceFilesConfig } from "./game/assets/loadPieceFile";
+export { ENGINE_NAME } from "./engine-name";
 
 import { prepareGlobalRandom } from "./game/prepare-random";
 import { buildGameFromSelection } from "./game/build-game";

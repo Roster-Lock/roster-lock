@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/dl-protocol-s3",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Handle downloading from S3-compatible object storage",
   "repository": {
     "type": "git",

@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/mugen-playwright",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Browser-driven end-to-end test for the mugen example - drives match-agent-client and titled-room/client (the real UIs) for two simulated players through connect, login, room create/join, selection, download, and starting a real Ikemen GO process, then closes it again.",
   "license": "JSON",
@@ -10,6 +10,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@roster-lock/example-utils": "workspace:*",
     "@roster-lock/types": "workspace:*"
   },
   "devDependencies": {

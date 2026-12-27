@@ -37,10 +37,8 @@ export const connectionSetupSchema: ZodType<ConnectionSetup> = z.object({
 }).strict();
 
 // Everything StartGameArgs needs except currentMachine.privateKeyFile (a
-// match-agent-managed temp file, not something a caller ever supplies) and
-// matchAgent (match-agent knows its own port/authCode - trusting a caller's
-// claim about either would let it point a plugin at a different match-agent
-// entirely). currentMachine's raw privateKey *is* client-supplied here: only
+// match-agent-managed temp file, not something a caller ever supplies).
+// currentMachine's raw privateKey *is* client-supplied here: only
 // the browser holds it, and GameLauncher.startGame is what turns it into the
 // restrictive-permission temp file plugins actually receive.
 type StartGameBody = {
@@ -88,7 +86,6 @@ export const startGameLauncher: HTTPRequestHandler = async function(
     rosterConfig,
     gameConfig,
     relayRoomId,
-    matchAgent: { port: this.matchAgent.getPort(), authCode: this.matchAgent.authCode },
     gameEnded: (result)=>{
       // Pushed to clients first, independent of piece-sort bookkeeping below:
       // a matchmaker reporting the winner shouldn't depend on it.

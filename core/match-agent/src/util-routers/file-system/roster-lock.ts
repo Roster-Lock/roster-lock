@@ -1,3 +1,4 @@
+import { RosterLockFileSummary, RosterLockFolderListing } from "@roster-lock/types";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
 import { HTTPRequestHandler, HTTPError } from "../../utils/http-router";
@@ -60,10 +61,7 @@ export const readRosterLock: HTTPRequestHandler = async function(this: FileSyste
   res.end(JSON.stringify(parsed));
 };
 
-export type RosterLockFileSummary =
-  | { name: string, path: string, status: "valid", title: string, engine: { name: string, version: string } }
-  | { name: string, path: string, status: "invalid", reason: string }
-  | { name: string, path: string, status: "other" };
+export type { RosterLockFileSummary } from "@roster-lock/types";
 
 function stringField(value: unknown, key: string): string {
   if(typeof value !== "object" || value === null) return "";
@@ -114,6 +112,7 @@ export const listRosterLocks: HTTPRequestHandler = async function(this: FileSyst
     }
   }
 
+  const listing: RosterLockFolderListing = { path: root, files };
   res.writeHead(200, { "Content-Type": "application/json" });
-  res.end(JSON.stringify({ path: root, files }));
+  res.end(JSON.stringify(listing));
 };

@@ -29,12 +29,18 @@ const PING_TIMEOUT = 5_000;
 // pattern of accumulating one incoming message at a time into Durable
 // Object storage (that existed to survive hibernation between messages,
 // which an always-on in-memory process doesn't need).
-export async function runRoomSteps(users: Array<RoomUser>, pluginManifestCommit: string | null) {
+// beforeFinish runs once every machine has downloaded, before they're told
+// the room is done ("all-download"): the success webhook goes there, as on
+// relay-server-cf, so the coordinator knows the room before any machine
+// moves on to it.
+export async function runRoomSteps(
+  users: Array<RoomUser>, pluginManifestCommit: string | null, beforeFinish: () => Promise<void>,
+) {
   const pingAbortController = new AbortController();
 
   try {
     await Promise.race([
-      runRoom(users, pluginManifestCommit),
+      runRoom(users, pluginManifestCommit, beforeFinish),
       Promise.race(users.map(user => keepPing(user.bridge, pingAbortController.signal))),
       Promise.race(users.map(user => waitForError(user.bridge))),
     ]);
@@ -81,7 +87,7 @@ function delay(ms: number) {
 
 const UNSET_FINAL = Symbol("unset-final");
 const INVALID_FINAL = Symbol("invalid-final");
-async function runRoom(users: Array<RoomUser>, pluginManifestCommit: string | null) {
+async function runRoom(users: Array<RoomUser>, pluginManifestCommit: string | null, beforeFinish: () => Promise<void>) {
   // Every machine confirms it runs the room's pinned plugin versions before
   // anything else (docs/v2/room-protocol-v1.md section 5.0). A mismatch
   // comes back as an error response, which fails the room with its reason.
@@ -142,6 +148,7 @@ async function runRoom(users: Array<RoomUser>, pluginManifestCommit: string | nu
     await user.bridge.sendRequest("user-download", {});
   }));
 
+  await beforeFinish();
   for (const user of users) {
     user.bridge.sendEvent("all-download", {});
   }

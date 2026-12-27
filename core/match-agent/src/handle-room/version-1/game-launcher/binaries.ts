@@ -1,3 +1,4 @@
+import { DownloadedGameLauncherBinary } from "@roster-lock/types";
 import { HTTPRequestHandler, HTTPError } from "../../../utils/http-router";
 import { V1Env } from "../globals/types";
 import { requirePluginName, resolveTarget } from "./shared";
@@ -17,7 +18,7 @@ export const listGameLauncherBinaries: HTTPRequestHandler = async function(
   const binaries = await this.pluginRuntime.gameLauncher.listBinaries(pluginName, target);
   const usage = await this.fileDB.getBinaryUsageFor(pluginName, binaries.map((b) => b.binaryLocation));
 
-  const result = binaries.map((binary) => ({
+  const result: Array<DownloadedGameLauncherBinary> = binaries.map((binary) => ({
     ...binary,
     downloadedAt: usage.get(binary.binaryLocation)?.downloadedAt ?? null,
     lastUsedAt: usage.get(binary.binaryLocation)?.lastUsedAt ?? null,

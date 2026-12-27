@@ -1,20 +1,22 @@
 /**
- * Fast-iteration script for debugging a match: assumes docker compose
- * services are already up and server-setup has already registered the
- * matchmaker with the relay (see run.ts for the full
- * from-scratch orchestration). This just builds+starts match-agent and N
- * game-headless players against whatever is already running, so you don't
- * pay the docker/build/server-setup cost on every debugging iteration.
+ * Fast-iteration script for debugging a match: expects the services already
+ * running (`pnpm start-services` in another terminal - see run.ts for the
+ * full from-scratch orchestration). This just builds+starts match-agent and
+ * N game-headless players against them, so you don't pay the services'
+ * startup on every debugging iteration.
  *
  * Usage: tsx src/run-game.ts [numPlayers]
  */
 import * as os from "os";
 import * as path from "path";
+import { readFile } from "fs/promises";
 import { ChildProcess } from "child_process";
-import { ProcessGroup, runToCompletion, waitForExit, waitForHttpOk } from "./lib/process-utils";
-import { loadEnvVars } from "./lib/env";
+import {
+  ProcessGroup, runToCompletion, waitForExit, waitForHttpOk, assertServicesUp,
+} from "@roster-lock/example-utils/integration";
+import { STACK, playerUrls } from "./services";
 
-import { REPO_ROOT, FULL_LOCAL_DIR, ENV_VARS_DIR } from "./constants";
+import { REPO_ROOT, FULL_LOCAL_DIR } from "./constants";
 
 type GameResult = {
   winners: Array<string>,
@@ -35,16 +37,13 @@ export async function runGame(numPlayers: number){
   processes.registerCleanupOnSignals();
 
   try {
-    const envVars = loadEnvVars(ENV_VARS_DIR);
+    const urls = await assertServicesUp(STACK);
 
     const piecesFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-pieces-"));
     await startMatchAgent(processes, { ...MATCH_AGENT_CONFIG, folder: piecesFolder });
+    await buildGameHeadless();
 
-    await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, {
-      matchmaker: envVars.PUBLIC_MATCHMAKER_URL,
-      relayRoom: envVars.PUBLIC_RELAY_SERVER_URL,
-      gameCoordinator: envVars.PUBLIC_GAME_COORDINATOR_URL
-    })
+    await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, playerUrls(urls));
 
     await processes.cleanup();
   } catch(err){
@@ -85,10 +84,12 @@ export async function startMatchAgent(
   processes: ProcessGroup, { port, authCode, folder }: { port: string, authCode: string, folder: string }
 ){
   const pluginFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-plugins-"));
+  // "<pkg>..." builds its workspace dependencies too - each resolves to its
+  // dist/, so building only the top package can run stale dependency code.
   console.log("Building match-agent...");
   const matchAgentUrl = `http://localhost:${port}`;
   const matchAgentBuildExit = await runToCompletion(
-    "build", "pnpm", ["--filter", "@roster-lock/match-agent", "run", "build"], { cwd: REPO_ROOT }
+    "build", "pnpm", ["--filter", "@roster-lock/match-agent...", "run", "build"], { cwd: REPO_ROOT }
   );
   if(matchAgentBuildExit !== 0) throw new Error("Failed to build match-agent");
 
@@ -115,17 +116,40 @@ export async function startMatchAgent(
   await installRequiredPlugins({ port, authCode });
 }
 
+// Players are games, so they get a game token - piece/sync routes for the
+// roster's engine only - never the auth code. Created through the admin route
+// (with the auth code) the same way match-agent-client's Game Tokens page
+// does. No origin: game-headless is a native client (no Origin header).
+async function createPlayerGameToken({ port, authCode }: { port: string, authCode: string }): Promise<string> {
+  const rosterConfig = JSON.parse(await readFile(ROSTER_LOCK_CONFIG_PATH, "utf8"));
+  const res = await fetch(`http://localhost:${port}/admin/game-tokens`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${authCode}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "full-local integration players", engine: rosterConfig.engine.name }),
+  });
+  if(!res.ok) throw new Error(`Creating a game token failed (${res.status}): ${await res.text()}`);
+  const { token } = await res.json() as { token: string };
+  return token;
+}
+
+// Separate from runPlayers so run.ts can build before the services start: it
+// rebuilds workspace packages they load (and wrangler dev reloads on that).
+export async function buildGameHeadless(){
+  console.log("Building game-headless...");
+  const gameHeadlessBuildExit = await runToCompletion(
+    "build", "pnpm", ["--filter", "@roster-lock/headless-game-example...", "run", "build"], { cwd: REPO_ROOT }
+  );
+  if(gameHeadlessBuildExit !== 0) throw new Error("Failed to build game-headless");
+}
+
+/** Runs numPlayers game-headless instances (built by buildGameHeadless) to the end of their matches. */
 export async function runPlayers(
   processes: ProcessGroup,
   numPlayers: number,
   matchAgentConfig: { port: string, authCode: string },
   urls: { matchmaker: string, relayRoom: string, gameCoordinator: string }
 ){
-  console.log("Building game-headless...");
-  const gameHeadlessBuildExit = await runToCompletion(
-    "build", "pnpm", ["--filter", "@roster-lock/headless-game-example", "run", "build"], { cwd: REPO_ROOT }
-  );
-  if(gameHeadlessBuildExit !== 0) throw new Error("Failed to build game-headless");
+  const gameToken = await createPlayerGameToken(matchAgentConfig);
 
   console.log(`Starting ${numPlayers} game-headless instances...`);
   const gameHeadlessEntry = path.join(FULL_LOCAL_DIR, "game/game-headless/dist/index.js");
@@ -139,7 +163,7 @@ export async function runPlayers(
         PUBLIC_RELAY_SERVER_URL: urls.relayRoom,
         PUBLIC_MATCHMAKER_URL: urls.matchmaker,
         GAME_SERVER: gameServerWsUrl,
-        MATCH_AGENT_AUTH: matchAgentConfig.authCode,
+        MATCH_AGENT_GAME_TOKEN: gameToken,
         MATCH_AGENT_URL: `http://localhost:${matchAgentConfig.port}`,
         MATCH_LOCK_CONFIG_PATH: ROSTER_LOCK_CONFIG_PATH,
         DISPLAY_NAME: `Player-${i}`,
@@ -194,28 +218,47 @@ function captureGameResult(child: ChildProcess): Promise<GameResult> {
  * Each player runs its own independent local simulation, synced only over WebRTC moves and
  * a commit-reveal random seed - so agreement here is the real end-to-end proof that the
  * simulations actually stayed in lockstep, not just that every process exited 0.
+ *
+ * The matchmaker pairs players two at a time, so more than two players play more than one
+ * match - results are grouped by match first (a result's randomSeed has one entry per player
+ * in its match), and each match is checked on its own.
  */
 function assertResultsAgree(results: Array<GameResult>){
+  if(results.length === 0) throw new Error("No player results to compare");
   const canonical = (result: GameResult) => JSON.stringify({
     winners: [...result.winners].sort(),
     turnCount: result.turnCount,
     randomSeed: Object.fromEntries(Object.entries(result.randomSeed).sort()),
   });
 
-  const [first, ...rest] = results;
-  if(!first) throw new Error("No player results to compare");
+  const matches = new Map<string, Array<{ player: number, result: GameResult }>>();
+  for(const [i, result] of results.entries()){
+    const matchKey = Object.keys(result.randomSeed).sort().join(",");
+    matches.set(matchKey, [...(matches.get(matchKey) ?? []), { player: i + 1, result }]);
+  }
 
-  for(const [i, result] of rest.entries()){
-    if(canonical(result) !== canonical(first)){
+  for(const players of matches.values()){
+    const [first, ...rest] = players;
+    // A match the others in it didn't report on can't be cross-checked.
+    const expected = Object.keys(first.result.randomSeed).length;
+    if(players.length !== expected){
       throw new Error(
-        `Player ${i + 2} disagrees with player 1 on game outcome:\n` +
-        `  player 1: ${canonical(first)}\n` +
-        `  player ${i + 2}: ${canonical(result)}`
+        `Player ${first.player}'s match had ${expected} players, but ${players.length} reported it ` +
+        `(players ${players.map((p) => p.player).join(", ")})`
       );
     }
+    for(const { player, result } of rest){
+      if(canonical(result) !== canonical(first.result)){
+        throw new Error(
+          `Player ${player} disagrees with player ${first.player} on their match's outcome:\n` +
+          `  player ${first.player}: ${canonical(first.result)}\n` +
+          `  player ${player}: ${canonical(result)}`
+        );
+      }
+    }
+    console.log(
+      `Sanity check passed: players ${players.map((p) => p.player).join(", ")} agree on winners ` +
+      `(${first.result.winners.join(", ")}), turnCount (${first.result.turnCount}), and random seed.`
+    );
   }
-  console.log(
-    `Sanity check passed: all ${results.length} players agree on winners ` +
-    `(${first.winners.join(", ")}), turnCount (${first.turnCount}), and random seed.`
-  );
 }

@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 
 const PWA_URL = process.env.PWA_URL ?? "http://localhost:4173/";
-const AUTH_CODE = process.env.MATCH_AGENT_AUTH ?? "abc123";
+const GAME_TOKEN = process.env.MATCH_AGENT_GAME_TOKEN;
 const DISPLAY_NAME = process.env.DISPLAY_NAME ?? "Player-PWA";
 const CHROME_PATH = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
 const ROSTER_LOCK_PATH = process.env.ROSTER_LOCK_PATH
@@ -25,11 +25,15 @@ const VIEWPORT = { width: 1280, height: 800 };
  * webm capture to mp4.
  *
  * Usage: pnpm run record
- * Env vars: same as drive.mjs (PWA_URL, MATCH_AGENT_AUTH, DISPLAY_NAME,
+ * Env vars: same as drive.mjs (MATCH_AGENT_GAME_TOKEN, PWA_URL, DISPLAY_NAME,
  * CHROME_PATH, ROSTER_LOCK_PATH)
  */
 
 async function main() {
+  if (!GAME_TOKEN) {
+    console.error("Set MATCH_AGENT_GAME_TOKEN to a game token for engine \"full-local-battle\" and website " + new URL(PWA_URL).origin);
+    process.exit(1);
+  }
   fs.mkdirSync(VIDEO_DIR, { recursive: true });
 
   const browser = await chromium.launch({
@@ -49,7 +53,7 @@ async function main() {
     await page.waitForSelector("text=Connect to Match Agent", { timeout: 15000 });
     await page.waitForTimeout(800);
 
-    await page.fill("#authCode", AUTH_CODE);
+    await page.fill("#gameToken", GAME_TOKEN);
     await page.fill("#displayName", DISPLAY_NAME);
     await page.waitForTimeout(500);
     await page.click('button:has-text("Connect")');

@@ -6,12 +6,10 @@
 // a (headless) match-agent client, mirroring
 // core/match-agent/client/src/api/matchAgent.ts's browser equivalent.
 
-export type GameLauncherLocalSettings = {
-  binaryLocation?: string,
-  localConfig?: unknown,
-  // This machine's userArgs per connection mode (coordinator type).
-  connectionArgs?: Record<string, unknown>,
-};
+// Response shapes are match-agent's own (see @roster-lock/types' match-agent
+// admin types), so these wrappers can't drift from what the routes return.
+import { GameLauncherLocalSettings, GameProcessSummary } from "@roster-lock/types";
+export type { GameLauncherLocalSettings, GameProcessSummary };
 
 async function matchAgentFetch(
   matchAgentUrl: string, authCode: string, path: string, init: RequestInit = {}
@@ -78,14 +76,6 @@ export async function installGameLauncherBinary(
   return res.json();
 }
 
-export type GameProcessSummary = {
-  handleId: string,
-  pluginName: string,
-  exited: false | { code: number },
-  relayRoomId: string,
-  // What the game reported (GameEndedResult), once it has.
-  result: { kind: string, value: unknown } | null,
-};
 
 // Every game this match-agent has started, with whatever result each reported.
 export async function listGameProcesses(matchAgentUrl: string, authCode: string): Promise<Array<GameProcessSummary>> {

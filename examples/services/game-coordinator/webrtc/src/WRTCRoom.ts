@@ -35,10 +35,25 @@ export class WebRTCRoom {
     }
     const bridge = new MessageBridge((message)=>(ws.send(JSON.stringify(message))));
     ws.on("message", (message)=>{
+      if(this.ended) return;
       this.heartBeat(userPublicKey);
-      // The `ws` library always delivers frames (text or binary) as a Buffer/ArrayBuffer,
-      // never a JS string - `typeof message === "string"` is never true here.
-      bridge.handleMessage(JSON.parse(message.toString()));
+      // A bad frame (non-JSON, not a bridge message, or one an event listener
+      // rejects, e.g. an invalid "ice") must fail this room only - thrown out
+      // of a ws listener, or left as an unhandled rejection, it would crash
+      // the process and every other room.
+      const fail = (e: unknown)=>this.removeRoom(
+        "failed", `invalid signaling message: ${e instanceof Error ? e.message : String(e)}`
+      );
+      let parsed: unknown;
+      try {
+        // The `ws` library always delivers frames (text or binary) as a Buffer/ArrayBuffer,
+        // never a JS string - `typeof message === "string"` is never true here.
+        parsed = JSON.parse(message.toString());
+      }catch(e){
+        return fail(e);
+      }
+      // handleMessage is async: its throws arrive as a rejection, not here.
+      bridge.handleMessage(parsed).catch(fail);
     })
     this.users[userPublicKey] = {
       publicKey: userPublicKey,
@@ -77,9 +92,15 @@ export class WebRTCRoom {
     }
   }
 
+  private get ended(){
+    return this.state === "failed" || this.state === "finished";
+  }
+
   public heartBeat(userId: string){
-    if(this.state === "failed") throw new Error("Already failed")
-    if(this.state === "finished") throw new Error("Already finished");
+    // A frame can still arrive after the room ended (removeRoom only starts
+    // the socket close). Throwing here would escape the ws "message" listener
+    // as an uncaught exception and kill the whole process - every room.
+    if(this.ended) return;
     const user = this.users[userId];
     if(!user) throw new Error("Missing User")
     clearTimeout(user.heartbeat);
@@ -87,8 +108,11 @@ export class WebRTCRoom {
   }
 
   public removeRoom(newState: "failed" | "finished", reason: string){
-    if(this.state === "failed") throw new Error("Already failed")
-    if(this.state === "finished") throw new Error("Already finished");
+    // The first ending wins. Others race it routinely: a user disconnects,
+    // removeRoom("failed") runs, then the in-flight negotiation rejects and
+    // startConnection's catch lands here again. Throwing there was an
+    // unhandled rejection that crashed the coordinator.
+    if(this.ended) return;
     this.state = newState;
     ROOMS.delete(this.config.roomId)
     if(newState === "failed"){

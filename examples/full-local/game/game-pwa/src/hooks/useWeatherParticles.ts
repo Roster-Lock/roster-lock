@@ -24,7 +24,7 @@ export function useWeatherParticles(rosterConfig: RosterLockV1Config, weatherTyp
     if (!piece) return;
 
     const info = { version: 1 as const, engine: rosterConfig.engine, pieceType: "weather", piece };
-    getPieceFileJSON<WeatherParticles>({ ...info, filePath: PARTICLES_FILE }, matchAgent.authCode, matchAgent.url)
+    getPieceFileJSON<WeatherParticles>({ ...info, filePath: PARTICLES_FILE }, matchAgent.gameToken, matchAgent.url)
       .catch(() => null)
       .then((value) => {
         if (!value) return;

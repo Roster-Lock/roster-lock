@@ -22,7 +22,7 @@ type ProgressListeners = Partial<{
   onMachines: (machines: Array<RoomMachine>)=>void,
   // This machine's plugins don't match the room's pinned versions. The
   // request rejects right after; the player has to update plugins (restart
-  // match-agent, or syncPluginsForRelay) before joining another room.
+  // match-agent, or update from match-agent-client) before joining another room.
   onPluginsOutOfDate: (mismatches: Array<PluginVersionMismatch>)=>void,
 }>
 
@@ -37,7 +37,7 @@ export async function syncDownloadOverWebSocket(
     playerSelections,
     gameControlledSelections,
   }: RosterLockV1SyncDLRequestUserToClient,
-  matchAgentAuth: string,
+  gameToken: string,
   progressListeners: ProgressListeners = {},
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
 ): Promise<RosterLockV1SyncDLResult>{
@@ -47,7 +47,7 @@ export async function syncDownloadOverWebSocket(
     throw new Error("Expecting The match agent url to be http or https");
   }
   syncDLURL.protocol = syncDLURL.protocol === "https:" ? "wss:" : "ws";
-  syncDLURL.searchParams.set("authorization", matchAgentAuth);
+  syncDLURL.searchParams.set("authorization", gameToken);
   const timestamp = Date.now();
   const signature = await SIGNATURE.ASYMMETRIC.createSignature(
     machine.keys.privateKey as PrivateKey,

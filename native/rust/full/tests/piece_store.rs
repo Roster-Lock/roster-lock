@@ -278,9 +278,8 @@ fn falls_back_to_the_next_source_when_one_has_the_wrong_version() {
         result["weapon"]["sword"]["origin"], "downloaded",
         "the zip source works too"
     );
-    assert!(events
-        .iter()
-        .any(|e| e["type"] == "download-failure" && e["error"] == "Version Mismatch"));
+    assert!(events.iter().any(|e| e["type"] == "download-failure"
+        && e["error"] == roster_lock::core::pieces::VERSION_MISMATCH));
 }
 
 #[test]
@@ -512,4 +511,66 @@ fn locates_present_pieces_and_lists_their_asset_files_without_downloading() {
             .unwrap(),
         Some(vec!["art.png".to_string()])
     );
+}
+
+/// A full-download plugin for `fake-full://<name>` that hands the store
+/// `piece_files(name)` directly, as Steam Workshop would from its folder.
+struct FakeFull;
+
+impl roster_lock::core::pieces::FullDownload for FakeFull {
+    fn name(&self) -> &str {
+        "fake-full"
+    }
+
+    fn handles(&self, url: &str) -> bool {
+        url.starts_with("fake-full://")
+    }
+
+    fn fetch(
+        &self,
+        url: &str,
+        progress: &mut dyn FnMut(f64),
+        file: &mut dyn FnMut(&str, &mut dyn Read) -> Result<(), roster_lock::core::Error>,
+    ) -> Result<(), roster_lock::core::Error> {
+        progress(0.5);
+        for (path, content) in piece_files(url.trim_start_matches("fake-full://")) {
+            file(&format!("./{path}"), &mut content.as_slice())?;
+        }
+        progress(1.0);
+        Ok(())
+    }
+}
+
+#[test]
+fn full_download_plugins_go_through_the_version_check() {
+    let server = Server::start();
+    let lock = lock(
+        vec![roster_piece(
+            "hero",
+            vec!["fake-full://not-hero".into(), "fake-full://hero".into()],
+            Some("sword"),
+        )],
+        vec![roster_piece(
+            "sword",
+            vec![server.serve("/sword.tar.gz", archive("sword"))],
+            None,
+        )],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = store(dir.path(), &[]);
+    store.downloads.full.push(Box::new(FakeFull));
+    let (result, events) = ensure(&mut store, &lock);
+    let result = result.unwrap();
+    assert_eq!(result["character"]["hero"]["origin"], "downloaded");
+    assert_eq!(
+        result["weapon"]["sword"]["origin"], "downloaded",
+        "sources no full plugin handles still use the protocols"
+    );
+    assert!(events.iter().any(|e| e["type"] == "download-failure"
+        && e["error"] == roster_lock::core::pieces::VERSION_MISMATCH));
+    assert!(events
+        .iter()
+        .any(|e| e["type"] == "download-progress" && e["progress"] == 0.5));
+    let folder = result["character"]["hero"]["folder"].as_str().unwrap();
+    assert!(Path::new(folder).join("data.json").is_file());
 }

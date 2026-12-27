@@ -5,27 +5,27 @@ import { execFile, spawn } from "child_process";
 import { promisify } from "util";
 import { chromium, Page, FrameLocator, Locator } from "@playwright/test";
 import { RosterLockV1Config } from "@roster-lock/types";
-import { ProcessGroup } from "../../integration/src/lib/process-utils";
-import { dockerComposeDown, setupServers } from "../../integration/src/setupServers";
-import { loadEnvVars } from "../../integration/src/lib/env";
-import { ROSTER_LOCK_PATH, ENV_VARS_DIR, REPO_ROOT, MUGEN_DIR } from "../../integration/src/constants";
+import { ProcessGroup } from "@roster-lock/example-utils/integration";
+import { URLS } from "../../integration/src/services";
+import { ROSTER_LOCK_PATH, REPO_ROOT, MUGEN_DIR } from "../../integration/src/constants";
 import { requiredPickCounts } from "../src/lib/roster";
 import { buildMatchAgent, preparePlayerMatchAgent, PlayerMatchAgent, IKEMEN_PLUGIN_NAME } from "../src/lib/matchAgentProcess";
 import { startViteServer, MATCH_AGENT_CLIENT_PORT, TITLED_ROOM_CLIENT_PORT, seedMatchmakerUrl } from "../src/lib/viteServers";
 
 // Same shape as tests/mugen.spec.ts, but driven as a plain script instead of
 // through the playwright test-runner lifecycle - that lifecycle's afterAll
-// closes both browser contexts and kills match-agent/vite/docker the moment
+// closes both browser contexts and kills match-agent/vite/services the moment
 // the test body returns, which is exactly wrong for a demo recording: we
 // want everything left open once the game starts, not torn down.
 //
-// Unlike mugen.spec.ts (and this script's own earlier version), docker
-// compose and each player's match-agent run in their own real terminal
-// windows here rather than as background children whose output gets
-// multiplexed into this process's own stdout - for a recording, each of
-// those is its own visible step, not a log line. This process only spawns
-// the terminals and polls for readiness (an HTTP health check for
-// match-agent, a sentinel file for docker compose) rather than owning them.
+// Unlike mugen.spec.ts (and this script's own earlier version), the services
+// (integration's `pnpm start-services`) and each player's match-agent run in
+// their own real terminal windows here rather than as background children
+// whose output gets multiplexed into this process's own stdout - for a
+// recording, each of those is its own visible step, not a log line. This
+// process only spawns the terminals and polls for readiness (an HTTP health
+// check for match-agent, start-services' "up" line in a tee'd log for the
+// services) rather than owning them.
 
 const IKEMEN_BINARY_LOCATION = process.env.IKEMEN_BINARY_LOCATION;
 const HOST_MATCH_AGENT_PORT = 58910;
@@ -36,7 +36,7 @@ const MATCH_AGENT_AUTH_CODE = "mugen-demo-abc123";
 // up front so they can be baked into the `listen` command run in each
 // match-agent's own terminal, not just visible to this process.
 const DEMO_TMP_ROOT = path.join(os.tmpdir(), "mugen-demo");
-const DOCKER_READY_SENTINEL = path.join(DEMO_TMP_ROOT, "docker-compose-ready");
+const SERVICES_LOG = path.join(DEMO_TMP_ROOT, "start-services.log");
 
 const RUN_ID = Date.now();
 const HOST_CREDENTIALS = { username: `host-${RUN_ID}`, password: "Password1" };
@@ -53,7 +53,7 @@ async function positionWindow(page: Page, left: number, top: number, width: numb
 const execFileAsync = promisify(execFile);
 
 // xdotool (and any X11 app it targets) misbehaves when it inherits this dev environment's own
-// GTK/pixbuf module-path env vars (see cleanSpawnEnv in integration/src/lib/process-utils.ts for
+// GTK/pixbuf module-path env vars (see cleanSpawnEnv in @roster-lock/example-utils for
 // the match-agent/Ikemen side of the same issue) - a *fully* minimal env, not just those vars
 // stripped, is what's actually confirmed reliable for xdotool's own window-focus/move targeting.
 // Also used for the xterm windows themselves below, for the same reason.
@@ -74,9 +74,9 @@ function shellQuote(arg: string): string {
 }
 
 // Runs `command` in its own real xterm window (not captured/piped back into this process) - for
-// a recording, docker compose and each match-agent need to be their own visible terminal, not a
+// a recording, the services and each match-agent need to be their own visible terminal, not a
 // log line multiplexed into this script's own stdout. Fire-and-forget: this process only polls
-// for readiness afterward (see waitForSentinelFile/preparePlayerMatchAgent's own waitForHttpOk),
+// for readiness afterward (see waitForLogLine/preparePlayerMatchAgent's own waitForHttpOk),
 // it never owns these as child processes the way ProcessGroup does for background work.
 function runInXterm(title: string, geometry: string, command: string): void {
   const script = `${command}; echo; echo "=== press enter to close ==="; read`;
@@ -104,13 +104,15 @@ async function positionXtermWindow(title: string, x: number, y: number, attempts
   throw new Error(`No window titled "${title}" found after ${attempts} attempts`);
 }
 
-async function waitForSentinelFile(filePath: string, timeoutMs: number): Promise<void> {
+async function waitForLogLine(filePath: string, text: string, timeoutMs: number): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    if (fs.existsSync(filePath)) return;
+    const log = fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf-8") : "";
+    if (log.includes(text)) return;
+    if (log.includes("Starting the services failed")) throw new Error(`start-services failed - see ${filePath}`);
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${filePath}`);
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for "${text}" in ${filePath}`);
 }
 
 // Ikemen creates two X11 windows per process: an invisible stub (no
@@ -356,7 +358,7 @@ async function main(): Promise<void> {
   }
 
   const processes = new ProcessGroup();
-  processes.registerCleanupOnSignals(dockerComposeDown);
+  processes.registerCleanupOnSignals();
 
   console.log("[demo] preparing fresh per-player temp folders");
   fs.rmSync(DEMO_TMP_ROOT, { recursive: true, force: true });
@@ -373,15 +375,20 @@ async function main(): Promise<void> {
     fs.mkdirSync(folders.plugins, { recursive: true });
   }
 
-  console.log("[demo] opening docker compose in its own terminal");
-  runInXterm(
-    "docker-compose", "100x18+0+0",
-    `cd ${shellQuote(MUGEN_DIR)} && docker compose up -d --wait && touch ${shellQuote(DOCKER_READY_SENTINEL)}`
-  );
-  await positionXtermWindow("docker-compose", 0, 0);
-
+  // Before the services: it rebuilds workspace packages they load (and
+  // wrangler dev reloads on that).
   console.log("[demo] building match-agent");
   await buildMatchAgent();
+
+  // Local processes; MUGEN_SERVICES=docker for docker compose. Stopped with
+  // Ctrl+C in (or by closing) its terminal.
+  console.log("[demo] opening the services in their own terminal");
+  const servicesArgs = process.env.MUGEN_SERVICES === "docker" ? " --docker" : "";
+  runInXterm(
+    "start-services", "100x18+0+0",
+    `cd ${shellQuote(path.join(MUGEN_DIR, "integration"))} && pnpm start-services${servicesArgs} 2>&1 | tee ${shellQuote(SERVICES_LOG)}`
+  );
+  await positionXtermWindow("start-services", 0, 0);
 
   const hostUrl = `http://localhost:${HOST_MATCH_AGENT_PORT}`;
   const clientUrl = `http://localhost:${CLIENT_MATCH_AGENT_PORT}`;
@@ -406,22 +413,21 @@ async function main(): Promise<void> {
     positionXtermWindow("match-agent-client", 0, 840),
   ]);
 
-  console.log("[demo] waiting for docker compose to report healthy...");
-  await waitForSentinelFile(DOCKER_READY_SENTINEL, 5 * 60 * 1000);
+  // Printed once every service is up and titled-room is registered.
+  console.log("[demo] waiting for the services to come up...");
+  await waitForLogLine(SERVICES_LOG, "services are up", 5 * 60 * 1000);
 
-  const env = loadEnvVars(ENV_VARS_DIR);
   const titledRoomClientEnv = {
-    VITE_AUTH_SERVICE_URL: env.PUBLIC_AUTH_SERVICE_URL,
-    VITE_TITLED_ROOM_URL: env.PUBLIC_TITLED_ROOM_URL,
+    VITE_AUTH_SERVICE_URL: URLS["auth-naive"],
+    VITE_TITLED_ROOM_URL: URLS["titled-room"],
   };
 
-  console.log("[demo] starting vite servers, registering with relay-room, waiting on both match agents");
-  const [, , , hostAgent, clientAgent] = await Promise.all([
+  console.log("[demo] starting vite servers, waiting on both match agents");
+  const [, , hostAgent, clientAgent] = await Promise.all([
     startViteServer(processes, "match-agent-client", "@roster-lock/match-agent-client", MATCH_AGENT_CLIENT_PORT),
     startViteServer(
       processes, "titled-room-client", "@roster-lock/titled-room-client", TITLED_ROOM_CLIENT_PORT, titledRoomClientEnv
     ),
-    setupServers(),
     // installIkemenViaUI: true for the host only - the client has no equivalent UI prompt on
     // RoomDetailPage (the joining player never sees Create Room's "missing plugin" list), so it
     // still gets ikemen-go installed programmatically like the other infrastructure plugins.
@@ -501,8 +507,8 @@ async function main(): Promise<void> {
   await demoArrowKeyHold(clientWindowId, "Left", 500);
 
   console.log("[demo] READY - both Ikemen GO windows should be running now.");
-  console.log("[demo] Everything is left running on purpose. Ctrl+C this process to tear down docker compose;");
-  console.log("[demo] the docker-compose/match-agent-host/match-agent-client terminal windows are separate processes - close those yourself when done.");
+  console.log("[demo] Everything is left running on purpose. Ctrl+C this process to stop the vite servers;");
+  console.log("[demo] the start-services/match-agent-host/match-agent-client terminal windows are separate processes - Ctrl+C or close those yourself when done.");
 
   await new Promise(() => {});
 }

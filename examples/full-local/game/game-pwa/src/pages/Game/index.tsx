@@ -72,7 +72,7 @@ export function GameScreen() {
         let game: Game;
         game = await Game.create(gameRoom, downloadResult, () => requestMoves(game), {
           rosterConfig,
-          matchAgentAuth: matchAgent.authCode,
+          gameToken: matchAgent.gameToken,
           matchAgentUrl: matchAgent.url,
         });
 

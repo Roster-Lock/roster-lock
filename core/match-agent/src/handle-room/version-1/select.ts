@@ -7,6 +7,7 @@ import { MessageBridge } from "@roster-lock/utils";
 import z, { ZodType } from "zod";
 import { engineCaster, pieceCaster } from "./schema/lock";
 import { V1Env } from "./globals/types";
+import { requireEngineAccess } from "../../authentication";
 
 type GetPieceInfo = {
   engine: RosterLockV1Config["engine"]
@@ -30,6 +31,7 @@ export const ensurePieceDownloaded: HTTPRequestHandler = async function(
     throw new HTTPError(400, "Bad Form", parseResult.error);
   }
   const { engine, pieceType, piece } = parseResult.data;
+  requireEngineAccess(req, engine.name);
 
   const abortController = new AbortController();
   req.on("close", ()=>abortController.abort());
@@ -54,7 +56,7 @@ export const ensurePieceDownloaded: HTTPRequestHandler = async function(
 }
 
 export const ensurePieceDownloadedWs: WebSocketHandlerCallback = async function(
-  this: V1Env, { ws }, params, next
+  this: V1Env, { req, ws }, params, next
 ){
   const { fileDB } = this;
   try {
@@ -72,6 +74,7 @@ export const ensurePieceDownloadedWs: WebSocketHandlerCallback = async function(
         throw new Error("Bad Form: " + parseResult.error.message);
       }
       const { engine, pieceType, piece } = parseResult.data;
+      requireEngineAccess(req, engine.name);
 
       const { folder: pieceFolder, origin } = await fileDB.ensurePieceExists(
         engine, pieceType, piece, {
@@ -119,6 +122,7 @@ export const listDownloadedPiecesDirect: HTTPRequestHandler = async function(
   const parseResult = listPiecesDirectSchema.safeParse(body);
   if(!parseResult.success) throw new HTTPError(400, "Bad Form", parseResult.error);
   const config = parseResult.data;
+  requireEngineAccess(req, config.engineName);
 
   const pieces = await fileDB.listPieces(
     config.engineName,

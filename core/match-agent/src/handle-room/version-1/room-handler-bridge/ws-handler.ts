@@ -4,9 +4,10 @@ import { MessageBridge } from "@roster-lock/utils";
 import { WebSocketHandlerCallback } from "../../../utils/websocket-router";
 import { castRoomRequest, exchangeAndDownloadSelections } from "./exchange-and-download-selections";
 import { V1Env } from "../globals/types";
+import { requireEngineAccess } from "../../../authentication";
 
 export const wsHandler: WebSocketHandlerCallback = async function(
-  this: V1Env, { ws: gameWebSocket }, params, next
+  this: V1Env, { req, ws: gameWebSocket }, params, next
 ){
   const { fileDB, pluginRuntime, gameCompletionContext, pluginPin } = this;
   try {
@@ -16,6 +17,7 @@ export const wsHandler: WebSocketHandlerCallback = async function(
     });
     gameBridge.onRequest("connect-to-relay", async (roomInfo)=>{
       const roomRequest = castRoomRequest(roomInfo);
+      requireEngineAccess(req, roomRequest.rosterConfig.engine.name);
       return await exchangeAndDownloadSelections(fileDB, pluginRuntime, roomRequest, {
         onState: (state)=>{gameBridge.sendEvent("room-state", state)},
         onDownloadProgress: (event)=>{gameBridge.sendEvent("download-progress", event)},

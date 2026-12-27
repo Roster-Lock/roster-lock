@@ -18,10 +18,10 @@ type GetPieceInfo = {
 // resulting Blob carries the right mime type.
 export async function getPieceFileBlob(
   info: GetPieceInfo & { filePath: string },
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL,
 ): Promise<string> {
-  const response = await getPieceFileContents(info, matchAgentAuth, matchAgentUrl);
+  const response = await getPieceFileContents(info, gameToken, matchAgentUrl);
   const blob = await response.blob();
   return URL.createObjectURL(blob);
 }
@@ -31,9 +31,9 @@ export async function getPieceFileBlob(
 // than handed to an <img>/<audio> as an object URL.
 export async function getPieceFileJSON<T>(
   info: GetPieceInfo & { filePath: string },
-  matchAgentAuth: string,
+  gameToken: string,
   matchAgentUrl: string | URL,
 ): Promise<T> {
-  const response = await getPieceFileContents(info, matchAgentAuth, matchAgentUrl);
+  const response = await getPieceFileContents(info, gameToken, matchAgentUrl);
   return (await response.json()) as T;
 }

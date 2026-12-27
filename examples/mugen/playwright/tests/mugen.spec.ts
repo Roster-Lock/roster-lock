@@ -1,10 +1,9 @@
 import * as fs from "fs";
 import { test, expect, Page, FrameLocator, Locator, BrowserContext } from "@playwright/test";
 import { RosterLockV1Config } from "@roster-lock/types";
-import { ProcessGroup } from "../../integration/src/lib/process-utils";
-import { dockerComposeUp, dockerComposeDown, setupServers } from "../../integration/src/setupServers";
-import { loadEnvVars } from "../../integration/src/lib/env";
-import { ROSTER_LOCK_PATH, ENV_VARS_DIR } from "../../integration/src/constants";
+import { ProcessGroup, launchServices, ServicesLaunch } from "@roster-lock/example-utils/integration";
+import { STACK } from "../../integration/src/services";
+import { ROSTER_LOCK_PATH } from "../../integration/src/constants";
 import { requiredPickCounts } from "../src/lib/roster";
 import { buildMatchAgent, startPlayerMatchAgent, PlayerMatchAgent } from "../src/lib/matchAgentProcess";
 import { startViteServer, MATCH_AGENT_CLIENT_PORT, TITLED_ROOM_CLIENT_PORT, seedMatchmakerUrl } from "../src/lib/viteServers";
@@ -26,6 +25,8 @@ const ROOM_TITLE = `Mugen Playwright ${RUN_ID}`;
 const MATCH_AGENT_CLIENT_URL = `http://localhost:${MATCH_AGENT_CLIENT_PORT}`;
 
 let processes: ProcessGroup;
+let services: ServicesLaunch | undefined;
+const stopServices = async () => { await services?.stop(); };
 let hostAgent: PlayerMatchAgent;
 let clientAgent: PlayerMatchAgent;
 let hostContext: BrowserContext;
@@ -49,26 +50,28 @@ test.beforeAll(async ({ browser }) => {
   }
 
   processes = new ProcessGroup();
-  processes.registerCleanupOnSignals(dockerComposeDown);
+  processes.registerCleanupOnSignals(stopServices);
 
-  await dockerComposeUp();
+  // Before the services: it rebuilds workspace packages they load (and
+  // wrangler dev reloads on that). MUGEN_SERVICES=docker runs them through
+  // docker compose instead of as local processes.
   await buildMatchAgent();
+  services = launchServices(STACK, { mode: process.env.MUGEN_SERVICES === "docker" ? "docker" : "local", quiet: true });
+  const { urls } = await services.started;
 
   // titled-room/client defaults VITE_AUTH_SERVICE_URL/VITE_TITLED_ROOM_URL to
   // its own standalone-dev ports (8787/8789, see src/config.ts) when unset -
-  // it needs to be pointed at mugen's actual docker-compose services instead.
-  const env = loadEnvVars(ENV_VARS_DIR);
+  // it needs to be pointed at mugen's actual services instead.
   const titledRoomClientEnv = {
-    VITE_AUTH_SERVICE_URL: env.PUBLIC_AUTH_SERVICE_URL,
-    VITE_TITLED_ROOM_URL: env.PUBLIC_TITLED_ROOM_URL,
+    VITE_AUTH_SERVICE_URL: urls["auth-naive"],
+    VITE_TITLED_ROOM_URL: urls["titled-room"],
   };
 
-  [, , , [hostAgent, clientAgent]] = await Promise.all([
+  [, , [hostAgent, clientAgent]] = await Promise.all([
     startViteServer(processes, "match-agent-client", "@roster-lock/match-agent-client", MATCH_AGENT_CLIENT_PORT),
     startViteServer(
       processes, "titled-room-client", "@roster-lock/titled-room-client", TITLED_ROOM_CLIENT_PORT, titledRoomClientEnv
     ),
-    setupServers(),
     Promise.all([
       startPlayerMatchAgent(processes, "host", HOST_MATCH_AGENT_PORT, MATCH_AGENT_AUTH_CODE, IKEMEN_BINARY_LOCATION),
       startPlayerMatchAgent(processes, "client", CLIENT_MATCH_AGENT_PORT, MATCH_AGENT_AUTH_CODE, IKEMEN_BINARY_LOCATION),
@@ -84,7 +87,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   await hostContext?.close();
   await clientContext?.close();
-  await processes?.cleanup(dockerComposeDown);
+  await processes?.cleanup(stopServices);
 });
 
 test("mugen example end-to-end through the real match-agent-client and titled-room UIs", async () => {
@@ -268,7 +271,10 @@ async function downloadAndStartGame(page: Page): Promise<void> {
   // negotiates with the coordinator until both have registered (see
   // examples/mugen/README.md), on top of the download itself.
   await expect(page.locator(".match-run-bar")).toContainText("Match in progress", { timeout: 5 * 60 * 1000 });
-  await page.getByRole("link", { name: "Games" }).click();
+  // Page links only live in the full-screen menu (NavBar is a single "Open
+  // Menu" button), so open it first.
+  await page.locator(".nav-bar-menu-button").click();
+  await page.locator(".fullscreen-menu").getByRole("link", { name: "Games", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Games" })).toBeVisible({ timeout: 15_000 });
   const row = page.locator(".game-process-row").first();
   await expect(row).toContainText("Running", { timeout: 30_000 });

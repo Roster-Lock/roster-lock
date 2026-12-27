@@ -74,6 +74,7 @@ export async function prepareWebRTCRoom(
   // be abandoned rather than closed. Give it an abort signal so it can tear
   // those down instead of leaking them.
   const abortController = new AbortController();
+  const diagnostics: NegotiationDiagnostics = { gatheredNoCandidates: false };
 
   // setupWebRTCPeers registers the bridge.onEvent/onRequest listeners that
   // must see every real signaling message - including the very first one,
@@ -82,15 +83,19 @@ export async function prepareWebRTCRoom(
   // handler above, with nothing awaited in between - any delay here creates a
   // window where a fast-arriving message finds no listener and is silently
   // dropped, permanently stalling the negotiation with no error.
-  const negotiation = setupWebRTCPeers(bridge, users, user.keys.publicKey, abortController.signal);
+  const negotiation = setupWebRTCPeers(bridge, users, user.keys.publicKey, abortController.signal, diagnostics);
 
   const closedEarly = new Promise<never>((_, reject) => {
     // The abort reason is what the negotiation rejects with, so the
     // coordinator's close reason (e.g. "Nonexistant Room") reaches the UI
     // instead of a generic "aborted".
     ws.addEventListener("close", (event) => {
+      // A "Timeout" close after we gathered no ICE candidates is this
+      // browser's fault, not the coordinator's - say so in the error itself,
+      // since the console warning below is easy to miss.
+      const hint = diagnostics.gatheredNoCandidates ? ` - ${NO_CANDIDATES_HINT}` : "";
       const error = new Error(
-        `Signaling socket closed before WebRTC negotiation finished: code=${event.code} reason=${event.reason || "(none)"}`
+        `Signaling socket closed before WebRTC negotiation finished: code=${event.code} reason=${event.reason || "(none)"}${hint}`
       );
       abortController.abort(error);
       reject(error);
@@ -115,6 +120,21 @@ type ConnectedPeer = {
   datachannel: RTCDataChannel;
 };
 
+type NegotiationDiagnostics = {
+  gatheredNoCandidates: boolean;
+};
+
+// Firefox (without a camera/mic grant) only offers its "default" address,
+// found by routing a UDP socket to 8.8.8.8 - IPv4 only. With no IPv4 default
+// route (e.g. an IPv6-only DHCP lease) that fails and it gathers nothing at
+// all, while Chrome still connects over IPv6. Snap Firefox additionally needs
+// the network-observe plug to see any interfaces.
+const NO_CANDIDATES_HINT =
+  "this browser gathered no ICE candidates, so no peer can reach it. " +
+  "Check for an extension or policy blocking WebRTC (local IP / non-proxied UDP). " +
+  "Firefox also needs an IPv4 default route (check `ip -4 route show default`), and " +
+  "Ubuntu's snap Firefox needs `sudo snap connect firefox:network-observe`.";
+
 type WebRTCResult = {
   isHost: boolean;
   peers: Record<string, ConnectedPeer>;
@@ -125,7 +145,8 @@ type WebRTCResult = {
 // synchronously, so this must wait for the signaling to actually resolve a
 // role and its full peer set before HostPeerRoom/ClientPeerRoom is built.
 function setupWebRTCPeers(
-  bridge: MessageBridge, allowedUsers: Array<string>, self: string, signal: AbortSignal
+  bridge: MessageBridge, allowedUsers: Array<string>, self: string, signal: AbortSignal,
+  diagnostics: NegotiationDiagnostics,
 ): Promise<WebRTCResult> {
   const { promise, resolve, reject } = promiseWithResolvers<WebRTCResult>();
   let isHost = false;
@@ -240,15 +261,14 @@ function setupWebRTCPeers(
     });
 
     // Zero candidates means the peer can never connect, and the coordinator
-    // just reports "Timeout" 10s later. The usual cause is a browser
+    // just reports "Timeout" 10s later. Usual causes: a browser
     // extension/policy blocking WebRTC UDP (e.g. uBlock's "prevent WebRTC
-    // from leaking local IP addresses"), so say that here.
+    // from leaking local IP addresses"), or Ubuntu's snap Firefox without the
+    // network-observe plug, which can't enumerate network interfaces at all.
     pc.addEventListener("icegatheringstatechange", () => {
       if (pc.iceGatheringState === "complete" && candidateCount === 0) {
-        console.warn(
-          "[webrtc] gathered no ICE candidates - this browser can't be reached. " +
-          "Check for an extension or policy blocking WebRTC (local IP / non-proxied UDP)."
-        );
+        diagnostics.gatheredNoCandidates = true;
+        console.warn(`[webrtc] ${NO_CANDIDATES_HINT}`);
       }
     });
 

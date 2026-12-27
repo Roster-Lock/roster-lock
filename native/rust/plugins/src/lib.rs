@@ -10,6 +10,7 @@
 //! | `download-compression-gzip` | [`download::compression::gzip`] - `.gz` |
 //! | `download-archive-tar` | [`download::archive::tar`] - `.tar` |
 //! | `download-archive-zip` | [`download::archive::zip`] - `.zip` |
+//! | `download-full-steam-workshop` | [`download::full::steam_workshop`] - `steam-workshop://<appId>/<itemId>` |
 
 pub mod download;
 pub mod untrusted;

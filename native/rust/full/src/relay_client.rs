@@ -34,7 +34,8 @@ pub struct RoomRequest {
     /// `http(s)://` base URL of the relay.
     pub relay_url: String,
     pub room_id: String,
-    /// This machine's Ed25519 private key, hex.
+    /// This machine's private key (roster_lock_core::crypto keys: the
+    /// post-quantum hybrid, or plain Ed25519).
     pub private_key_hex: String,
     /// This machine's players' selections, keyed "0".."playerCount-1".
     pub player_selections: Value,

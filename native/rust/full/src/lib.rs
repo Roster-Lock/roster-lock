@@ -135,16 +135,25 @@ pub fn open_piece_store_from_json(
     open_piece_store(&resolve(folder), &bundled, stale)
 }
 
-/// A new machine key: an Ed25519 private key (32 random bytes from the OS),
-/// as hex. A machine signs Roster Lock service requests with it - the
-/// relay's room routes, a matchmaker's queue, a game coordinator's
-/// signaling - via roster_lock_core::crypto::sign. It's there for those
-/// services; a game's own cryptography should use a crypto library.
+/// A new machine key, from the OS's randomness: the post-quantum hybrid
+/// (Ed25519 + ML-DSA-44, `ed25519-mldsa44:<hex>`), roster_lock_core::crypto's
+/// DEFAULT_SIGNATURE_ALGORITHM. A machine signs Roster Lock service requests
+/// with it - the relay's room routes, a matchmaker's queue, a game
+/// coordinator's signaling - via roster_lock_core::crypto::sign. It's there
+/// for those services; a game's own cryptography should use a crypto library.
 pub fn generate_private_key() -> Result<String, roster_lock_core::Error> {
-    let mut key = [0u8; 32];
-    getrandom::getrandom(&mut key)
+    generate_private_key_for(roster_lock_core::crypto::DEFAULT_SIGNATURE_ALGORITHM)
+}
+
+/// A new machine key of a given algorithm (generate_private_key's, or a plain
+/// Ed25519 key for a service that doesn't take the hybrid yet).
+pub fn generate_private_key_for(
+    algorithm: roster_lock_core::crypto::SignatureAlgorithm,
+) -> Result<String, roster_lock_core::Error> {
+    let mut random = vec![0u8; algorithm.private_key_length()];
+    getrandom::getrandom(&mut random)
         .map_err(|e| roster_lock_core::Error::new(format!("no OS randomness: {e}")))?;
-    Ok(roster_lock_core::crypto::hex_encode(&key))
+    roster_lock_core::crypto::private_key_from_random(algorithm, &random)
 }
 
 /// A fresh random 12-byte AES-GCM IV from the OS.

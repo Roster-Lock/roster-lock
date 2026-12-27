@@ -1,49 +1,37 @@
 import * as os from "os";
 import * as path from "path";
-import { ProcessGroup } from "./lib/process-utils";
-import { loadEnvVars } from "./lib/env";
-import { setupServers, dockerComposeUp, dockerComposeDown } from "./setupServers";
+import { ProcessGroup, launchServices, ServicesLaunch, Mode, RelayVariant } from "@roster-lock/example-utils/integration";
+import { STACK, playerUrls } from "./services";
 import { startMatchAgent, runPlayers } from "./run-game";
-
-import { ENV_VARS_DIR } from "./constants";
 
 const MATCH_AGENT_CONFIG = {
   port: String(58732),
   authCode: "abc123"
 };
 
-/** Full pipeline: docker compose up, match-agent, server-setup, N game-headless players, teardown. */
-export async function runIntegration(numPlayers: number){
+/**
+ * Full pipeline: match-agent, the services (registered), N game-headless
+ * players, teardown. The services start after match-agent's build, which
+ * rebuilds workspace packages they load (wrangler dev reloads on it).
+ */
+export async function runIntegration(numPlayers: number, options: { mode?: Mode, relay?: RelayVariant } = {}){
   const processes = new ProcessGroup();
-  processes.registerCleanupOnSignals(dockerComposeDown);
+  let services: ServicesLaunch | undefined;
+  const stopServices = async () => { await services?.stop(); };
+  processes.registerCleanupOnSignals(stopServices);
 
   try {
-    const envVars = loadEnvVars(ENV_VARS_DIR);
-
-    await dockerComposeUp();
-
     const piecesFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-pieces-"));
     await startMatchAgent(processes, { ...MATCH_AGENT_CONFIG, folder: piecesFolder });
+    services = launchServices(STACK, options);
+    const running = await services.started;
 
-    console.log("Registering matchmaker with the relay...");
-    await setupServers({
-      publicRelayServerUrl: envVars.PUBLIC_RELAY_SERVER_URL,
-      publicMatchmakerUrl: envVars.PUBLIC_MATCHMAKER_URL,
-      initialAdminUsername: envVars.INITIAL_ADMIN_USERNAME,
-      initialAdminPassword: envVars.INITIAL_ADMIN_PASSWORD,
-    });
-    console.log("Server setup complete: matchmaker registered with relay.");
+    await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, playerUrls(running.urls));
 
-    await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, {
-      matchmaker: envVars.PUBLIC_MATCHMAKER_URL,
-      relayRoom: envVars.PUBLIC_RELAY_SERVER_URL,
-      gameCoordinator: envVars.PUBLIC_GAME_COORDINATOR_URL
-    })
-
-    await processes.cleanup(dockerComposeDown);
+    await processes.cleanup(stopServices);
   } catch(err){
     console.error("Integration run failed:", err);
-    await processes.cleanup(dockerComposeDown);
+    await processes.cleanup(stopServices);
     throw err;
   }
 }

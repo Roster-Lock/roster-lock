@@ -1,10 +1,9 @@
 /**
- * Fast-iteration script for debugging a match: assumes docker compose
- * services are already up and server-setup has already registered the
- * matchmaker with the relay (see run.ts for the full
- * from-scratch orchestration). This just builds+starts match-agent and N
- * game-headless players against whatever is already running, so you don't
- * pay the docker/build/server-setup cost on every debugging iteration.
+ * Fast-iteration script for debugging a match: expects the services already
+ * running (`pnpm start-services` in another terminal - see run.ts for the
+ * full from-scratch orchestration). This just builds+starts match-agent and
+ * N game-headless players against them, so you don't pay the services'
+ * startup on every debugging iteration.
  *
  * Usage: tsx src/run-game.ts [numPlayers]
  */
@@ -12,10 +11,12 @@ import * as os from "os";
 import * as path from "path";
 import { readFile } from "fs/promises";
 import { ChildProcess } from "child_process";
-import { ProcessGroup, runToCompletion, waitForExit, waitForHttpOk } from "./lib/process-utils";
-import { loadEnvVars } from "./lib/env";
+import {
+  ProcessGroup, runToCompletion, waitForExit, waitForHttpOk, assertServicesUp,
+} from "@roster-lock/example-utils/integration";
+import { STACK, playerUrls } from "./services";
 
-import { REPO_ROOT, FULL_LOCAL_DIR, ENV_VARS_DIR } from "./constants";
+import { REPO_ROOT, FULL_LOCAL_DIR } from "./constants";
 
 type GameResult = {
   winners: Array<string>,
@@ -36,16 +37,12 @@ export async function runGame(numPlayers: number){
   processes.registerCleanupOnSignals();
 
   try {
-    const envVars = loadEnvVars(ENV_VARS_DIR);
+    const urls = await assertServicesUp(STACK);
 
     const piecesFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-pieces-"));
     await startMatchAgent(processes, { ...MATCH_AGENT_CONFIG, folder: piecesFolder });
 
-    await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, {
-      matchmaker: envVars.PUBLIC_MATCHMAKER_URL,
-      relayRoom: envVars.PUBLIC_RELAY_SERVER_URL,
-      gameCoordinator: envVars.PUBLIC_GAME_COORDINATOR_URL
-    })
+    await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, playerUrls(urls));
 
     await processes.cleanup();
   } catch(err){

@@ -1,3 +1,10 @@
+# The full-local example's services in Docker:
+#   docker compose up --build        (or -d; not --wait, which counts the
+#                                     one-shot below exiting as a failure)
+# register-matchmaker registers match-maker with relay-room once both are
+# healthy, then exits. integration's `pnpm start-services --docker` runs this
+# and stops it on Ctrl+C; without --docker it runs the same services as local
+# processes (integration/src/services.ts) - quicker to start.
 name: full-local-example
 
 networks:
@@ -86,6 +93,31 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # ========================================================================
+  # REGISTER MATCHMAKER - one-shot: registers match-maker's public key with
+  # relay-room's admin API, then exits (examples/utils/docker/register-matchmaker.mjs)
+  # ========================================================================
+  register-matchmaker:
+    image: node:22-slim
+    command: ["node", "/register-matchmaker.mjs"]
+    volumes:
+      - ../utils/docker/register-matchmaker.mjs:/register-matchmaker.mjs:ro
+    environment:
+      - RELAY_SERVER_URL=http://relay-room:80
+      - MATCHMAKER_PUBLIC_KEY_URL=http://match-maker:80/public-key
+      - MATCHMAKER_NAME=Simple Battle Matchmaking
+    env_file:
+      # INITIAL_ADMIN_USERNAME/PASSWORD
+      - ./services/env-vars/relay.env
+    networks:
+      - match-lock-network
+    depends_on:
+      relay-room:
+        condition: service_healthy
+      match-maker:
+        condition: service_healthy
+    restart: "no"
 
   # ========================================================================
   # GAME SERVER - WebRTC signaling and game coordination

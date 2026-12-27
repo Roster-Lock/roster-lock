@@ -30,17 +30,35 @@ This example demonstrates a complete local setup of the Match Lock system with:
 ## Quick Start
 
 ### Prerequisites
-- Docker and Docker Compose installed
+- Node/pnpm set up for this monorepo (`pnpm install` at the repo root)
+- Docker and Docker Compose, only for `--docker`
 - Ports 7342, 7343, 7344, 7345 available
 
 ### Running the Services
 
 ```bash
-# From the examples/full-local directory
-docker-compose up --build
+cd examples/full-local/integration
+pnpm start-services                      # local processes, until Ctrl+C
+pnpm start-services --docker             # or through docker compose
+pnpm start-services --relay cloudflare   # local, with the Cloudflare relay under wrangler dev
 ```
 
-This will start all services:
+This starts every service, registers the matchmaker with the relay, and keeps
+them running until Ctrl+C, with fresh state on every start. Configuration
+(admin login, the coordinator's api key) is in `services/env-vars/*.env`.
+Docker's URLs are in `internal-urls.env`; local mode puts everything on
+localhost (`integration/src/services.ts`).
+
+`docker compose up --build` from `examples/full-local` also works on its own:
+its one-shot `register-matchmaker` service registers the matchmaker once the
+relay and matchmaker are healthy.
+
+`pnpm start` runs the whole thing - services, match-agent and two headless
+players - and tears it down again (`pnpm start -- --docker` /
+`--relay cloudflare` work there too). `pnpm run-game` runs just match-agent
+and the players against services already started with `pnpm start-services`.
+
+The services:
 - Download Provider: http://localhost:7342
 - Relay Server: http://localhost:7343
 - Matchmaking Server: http://localhost:7344

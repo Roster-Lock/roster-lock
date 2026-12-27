@@ -1562,11 +1562,13 @@ dependencies = [
  "roster-lock-core",
  "roster-lock-plugins",
  "rusqlite",
+ "rustls",
  "serde_json",
  "tar",
  "tempfile",
  "tungstenite",
  "ureq",
+ "webpki-roots 1.0.12",
  "zip",
 ]
 

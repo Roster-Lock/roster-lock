@@ -78,3 +78,7 @@ tar = "0.4"
 flate2 = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tempfile = "3"
+# tests/tls_post_quantum.rs: no features of their own, so they see exactly the
+# rustls build tungstenite and ureq resolve.
+rustls = { version = "0.23", default-features = false }
+webpki-roots = "1"

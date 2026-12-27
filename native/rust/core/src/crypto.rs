@@ -1,5 +1,6 @@
-//! Crypto primitives (room protocol 2.3): Ed25519 signatures over canonical
-//! JSON, and AES-256-GCM with a key commitment for the selection commits.
+//! Crypto primitives (room protocol 2.3): signatures over canonical JSON
+//! (Ed25519, with keys that name their algorithm so a post-quantum one can be
+//! added), and AES-256-GCM with a key commitment for the selection commits.
 
 use crate::canonical_json;
 use crate::Error;
@@ -16,11 +17,48 @@ fn hex_bytes<const N: usize>(hex_string: &str, what: &str) -> Result<[u8; N], Er
         .map_err(|_| Error::new(format!("{what} must be {N} bytes")))
 }
 
-/// Ed25519 over utf8(canonical(message)), as hex. Keys are the raw 32 bytes in hex.
-pub fn sign(private_key_hex: &str, message: &Value) -> Result<String, Error> {
-    let key = SigningKey::from_bytes(&hex_bytes::<32>(private_key_hex, "private key")?);
-    let signature = key.sign(canonical_json::to_string(message).as_bytes());
-    Ok(hex::encode(signature.to_bytes()))
+/// The signature algorithm a key names. The algorithm comes from the key, never
+/// from the signature, so a verifier can't be talked into a different one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignatureAlgorithm {
+    /// RFC 8032. The key is untagged hex: 32 raw bytes (64 hex characters).
+    Ed25519,
+}
+
+/// Splits a (public or private) signature key into its algorithm and its key
+/// material's hex. Ed25519 is the default and is written untagged; any other
+/// algorithm is written `tag:hex` (a post-quantum ML-DSA key, when one is
+/// added). An explicit `ed25519:` is rejected so each key has exactly one
+/// spelling - keys are identities. No tagged algorithm is supported yet.
+pub fn parse_signature_key(key: &str) -> Result<(SignatureAlgorithm, &str), Error> {
+    match key.split_once(':') {
+        None => Ok((SignatureAlgorithm::Ed25519, key)),
+        Some(("ed25519", _)) => Err(Error::new(
+            "Ed25519 keys are written without a tag (not \"ed25519:...\")",
+        )),
+        Some((tag, _)) => Err(Error::new(format!(
+            "unsupported signature algorithm \"{tag}\""
+        ))),
+    }
+}
+
+fn ed25519_signing_key(private_key_hex: &str) -> Result<SigningKey, Error> {
+    Ok(SigningKey::from_bytes(&hex_bytes::<32>(
+        private_key_hex,
+        "private key",
+    )?))
+}
+
+/// The private key's signature of utf8(canonical(message)), as hex. For an
+/// (untagged) Ed25519 key: the raw 32 bytes in hex, a 64-byte signature.
+pub fn sign(private_key: &str, message: &Value) -> Result<String, Error> {
+    let message = canonical_json::to_string(message);
+    match parse_signature_key(private_key)? {
+        (SignatureAlgorithm::Ed25519, key_hex) => {
+            let signature = ed25519_signing_key(key_hex)?.sign(message.as_bytes());
+            Ok(hex::encode(signature.to_bytes()))
+        }
+    }
 }
 
 /// Bytes as lowercase hex.
@@ -28,15 +66,28 @@ pub fn hex_encode(bytes: &[u8]) -> String {
     hex::encode(bytes)
 }
 
-/// The public key (hex) for a private key (hex).
-pub fn public_key_hex(private_key_hex: &str) -> Result<String, Error> {
-    let key = SigningKey::from_bytes(&hex_bytes::<32>(private_key_hex, "private key")?);
-    Ok(hex::encode(key.verifying_key().to_bytes()))
+/// The public key for a private key, in the same algorithm and spelling.
+pub fn public_key_hex(private_key: &str) -> Result<String, Error> {
+    match parse_signature_key(private_key)? {
+        (SignatureAlgorithm::Ed25519, key_hex) => Ok(hex::encode(
+            ed25519_signing_key(key_hex)?.verifying_key().to_bytes(),
+        )),
+    }
 }
 
-/// Whether `signature_hex` is `public_key_hex`'s signature of canonical(message).
-/// Malformed keys or signatures are simply invalid, as in the TS version.
-pub fn verify(public_key_hex: &str, signature_hex: &str, message: &Value) -> bool {
+/// Whether `signature_hex` is `public_key`'s signature of canonical(message),
+/// in the key's algorithm. Malformed or unsupported keys and malformed
+/// signatures are simply invalid, as in the TS version.
+pub fn verify(public_key: &str, signature_hex: &str, message: &Value) -> bool {
+    match parse_signature_key(public_key) {
+        Ok((SignatureAlgorithm::Ed25519, key_hex)) => {
+            verify_ed25519(key_hex, signature_hex, message)
+        }
+        Err(_) => false,
+    }
+}
+
+fn verify_ed25519(public_key_hex: &str, signature_hex: &str, message: &Value) -> bool {
     let Ok(public_key) = hex_bytes::<32>(public_key_hex, "public key") else {
         return false;
     };
@@ -142,5 +193,30 @@ mod tests {
         assert!(verify(&public, &signature, &message));
         assert!(!verify(&public, &signature, &json!({ "other": true })));
         assert!(!verify(&public, "zz", &message));
+    }
+
+    #[test]
+    fn keys_name_their_algorithm_untagged_meaning_ed25519() {
+        let private = "11".repeat(32);
+        let public = public_key_hex(&private).unwrap();
+        let message = json!({ "a": 1 });
+        let signature = sign(&private, &message).unwrap();
+        assert_eq!(
+            parse_signature_key(&public).unwrap(),
+            (SignatureAlgorithm::Ed25519, public.as_str())
+        );
+        // One spelling per key: an explicit ed25519 tag isn't accepted.
+        let tagged = format!("ed25519:{public}");
+        assert!(parse_signature_key(&tagged).is_err());
+        assert!(!verify(&tagged, &signature, &message));
+        assert!(sign(&format!("ed25519:{private}"), &message).is_err());
+        // Unknown algorithms are refused, not guessed at.
+        let unknown = format!("mldsa44:{public}");
+        assert!(parse_signature_key(&unknown)
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported signature algorithm \"mldsa44\""));
+        assert!(!verify(&unknown, &signature, &message));
+        assert!(public_key_hex(&format!("mldsa44:{private}")).is_err());
     }
 }

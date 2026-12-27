@@ -1,21 +1,29 @@
 import { JSONSchemaType } from "ajv";
-import { IkemenGameConfig, SUPPORTED_TEAM_MODES } from "./teamMode";
+import { IkemenGameConfig, IkemenRoomConfig, SUPPORTED_TEAM_MODES } from "./teamMode";
 
 // Split out of index.ts so selectionValidation.ts's validateGameConfig can compile and run this
 // same schema (ajv) rather than a second, hand-maintained description of the same shape. Imports
 // from ./teamMode rather than ./selectionValidation specifically to avoid a cycle:
 // selectionValidation.ts itself imports this schema object.
+
+// The schema for a roster lock's gameConfig - published as the lock's engine.gameConfigSchema (see
+// engineConfig.ts's IKEMEN_ENGINE_CONFIG) so an editor can render the form without this plugin,
+// prefilled from the `default`s below. The roster author's values in gameConfig are
+// authoritative - every match on that lock uses them. A lock with no gameConfig at all runs on
+// the `default`s below.
 export const gameConfigSchema: JSONSchemaType<IkemenGameConfig> = {
   type: "object",
   title: "Ikemen GO Match Settings",
-  description: "Room-shared settings every participant agrees to before the match starts.",
+  description: "Set by the roster author; every match played with this roster uses these.",
   properties: {
     teamMode: {
       type: "string",
       title: "Team Mode",
       enum: SUPPORTED_TEAM_MODES,
       default: "single",
-      description: "Applies to both sides. Defaults to \"single\" for a solo character pick.",
+      description:
+        "Applies to both sides. Has to match the selection config's tag in " +
+        "engine.officialSelections, when it has one.",
     },
     roundTime: {
       type: "integer",
@@ -33,4 +41,14 @@ export const gameConfigSchema: JSONSchemaType<IkemenGameConfig> = {
     },
   },
   required: ["teamMode", "roundTime", "rounds"],
+  additionalProperties: false,
 };
+
+// GameLauncherPlugin.gameConfigSchema - what a room creator fills in. Empty: the lock's
+// gameConfig is authoritative, so there's nothing left for a room to decide. No
+// properties also means titled-room's create form doesn't render a settings section at all.
+export const roomConfigSchema: JSONSchemaType<IkemenRoomConfig> = {
+  type: "object",
+  required: [],
+  additionalProperties: false,
+} as unknown as JSONSchemaType<IkemenRoomConfig>;

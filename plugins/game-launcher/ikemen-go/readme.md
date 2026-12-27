@@ -10,9 +10,18 @@ turning a finished selection into a running Ikemen process.
 
 `RosterLockEngineConfig.pieceDefinitions` keys are arbitrary strings chosen by whoever
 writes the engine config - this plugin can't discover them on its own. It expects an
-Ikemen engine config to name its two piece types exactly `character` and `stage`
+Ikemen engine config to name its piece types exactly `character`, `stage` and `motif`
 (see `src/pieceTypes.ts`). An engine config that uses different names won't work with
 this plugin without changing one or the other.
+
+### Motif
+
+`motif` is a screenpack folder with `system.def` at its root. Its selection strategy is
+`mandatory`, so nobody picks one: every player downloads whatever the roster lists. A
+roster lists **zero** motifs, and players keep whatever motif their Ikemen install is set
+to, or **one**, which is passed as `-r <folder>/system.def`. More than one is rejected,
+since a match only runs one motif. Ikemen resolves everything `system.def` references
+(`fight.def` lifebars, fonts, sounds) relative to that folder.
 
 ## The `defName` path variable
 
@@ -192,8 +201,28 @@ per IP and nothing stops a settings screen from asking on every render.
 
 ## Shared vs. local config
 
-`gameConfigSchema` (`teamMode`, `roundTime`, `rounds`) is what a room creator picks once
-for everyone - it arrives via `StartGameArgs["gameConfig"]`. `localConfigSchema` is empty
+Match settings (`teamMode`, `roundTime`, `rounds`) live in the **roster lock**'s top-level
+`gameConfig`, set by the roster author. The lock's `engine.gameConfigSchema` describes them: it's
+this plugin's `src/gameConfigSchema.ts`, so an editor can render the form, prefilled from the
+schema's `default`s (`teamMode: "single"`, `roundTime: -1`, `rounds: 3`). With the config
+editor CLI that's `engine set-game-config-schema --json <schema>` (which also fills in
+`gameConfig` from the schema's defaults), then `game-config set --set rounds=1`.
+`gameConfig` exists exactly when `engine.gameConfigSchema` does and has to match it - the lock
+validator (core/shared) refuses a lock otherwise, so the config editor, match-agent and anything
+else that loads the lock all check it.
+The lock's `gameConfig` is authoritative: every match on that lock uses it, exactly as written.
+All three settings are required, so a `gameConfig` missing one is refused. Only a lock with
+neither (no `engine.gameConfigSchema`, so no `gameConfig`) runs on this plugin's defaults.
+`IKEMEN_ENGINE_CONFIG` (from `./engine-config`) is the whole engine section a new lock can
+start from: name, version, `pieceDefinitions` and `gameConfigSchema`, everything but the
+roster's own `officialSelections`.
+On top of that, this plugin checks `gameConfig` against its own schema, not just the lock's
+`engine.gameConfigSchema`, so a lock can't loosen a rule or add a setting by editing its copy.
+`engine.gameConfigSchema` isn't part of `engineSha`.
+
+So the room has nothing left to decide. `GameLauncherPlugin.gameConfigSchema` is an empty
+object schema, `StartGameArgs["gameConfig"]` is never read, and `validateGameConfig`
+reports a problem if a room sends any keys. `localConfigSchema` is empty
 `{}` - the only per-machine value this plugin needs today is `binaryLocation`, which
 `GameLauncherPlugin` already handles as its own first-class concept (passed directly to
 `startGame`/`getLocalVersion`/`getSupportedVersion`), not something bundled into a
@@ -201,49 +230,45 @@ generic local-config blob. The hosting port and hosting preference
 are per-machine too, but they're the direct-IP coordinator's settings
 (`supportedConnectionModes["direct-ip"].userArgs`), not this plugin's.
 
-## Team mode comes from the selection config
+## Team mode is set by the lock, checked against the selection config
 
 This plugin supports three of Ikemen's four team modes: `single` (1 character), `tag`
 (up to 4), and `turns` (up to 4). **`simul` is rejected outright**, not just unimplemented
 - it needs more than one human player per side, and this plugin only ever drives exactly
 2 sides, one player each (`buildArgs.ts`'s 2-side requirement). A `gameConfig.teamMode`
-override of `"simul"`, or a selection config officially tagged `"simul"`, both fail with
+of `"simul"`, or a selection config officially tagged `"simul"`, both fail with
 an explicit error naming the reason, rather than being silently downgraded or guessed
 around - see `selectionValidation.ts`'s `assertSupportedTeamMode`.
 
-An Ikemen engine config is expected to publish one selection config per supported team
-mode and register each one in `engine.officialSelections` tagged with **Ikemen's own
-TeamMode name**. This plugin hashes the room's `selection` (canonical JSON of that
-subtree alone, matching the config editor's `selection hash`), looks the hash up in that
-list, and uses the tag as the team mode.
+The mode is `gameConfig.teamMode`, which every lock has to set. An Ikemen
+engine config is also expected to publish one selection config per supported team mode
+and register each one in `engine.officialSelections` tagged with **Ikemen's own TeamMode
+name**. This plugin hashes the room's `selection` (canonical JSON of that subtree alone,
+matching the config editor's `selection hash`) and looks the hash up in that list. When
+it's there, the tag has to match the lock's `teamMode`: a lock saying `tag` over a
+selection config registered as `turns` is refused, since there's no telling which one the
+author meant. An unregistered custom selection config just runs in the lock's `teamMode`.
 
-That's the point of the tags: the room everyone joined already agreed on one selection
-config, so the mode follows from it instead of being a separate setting that can
-contradict how many characters people actually picked. `single` requires *exactly* 1
-character; `tag`/`turns` accept anywhere from 1 up to the 4-character cap - a selection
-config that could hand out more characters than a resolved mode allows (e.g. a `single`
-room paired with a selection config that lets someone pick 3) is rejected too, via
-`validateSelectionCount`.
+Either way the mode has to fit how many characters the selection config hands out.
+`single` requires *exactly* 1 character; `tag`/`turns` accept anywhere from 1 up to the
+4-character cap - a selection config that could hand out more characters than the mode
+allows (e.g. `single` paired with a selection config that lets someone pick 3) is
+rejected too, via `validateSelectionCount`.
 
-Resolution order is `gameConfig.teamMode` (an explicit override), then the official
-selection's tag, then a last-resort guess from the character count. That last fallback
-only fires for a selection config the engine hasn't registered, and it's a poor guess -
-it can't tell `tag` from `turns`, since both just mean "more than one" (it's never
-guessed as `simul`, since that's not a supported mode at all).
-
-`gameConfig.teamMode` applies to both sides (Ikemen's `-tmode1`/`-tmode2` don't have to
+`teamMode` applies to both sides (Ikemen's `-tmode1`/`-tmode2` don't have to
 match, but this plugin doesn't yet expose per-side config).
 
-See `examples/mugen/build-draft.sh` for a worked example that builds all four selection
-configs (including the `simul` one, kept as a fixture for testing the rejection path).
+See `examples/mugen/roster-locks/build-draft.sh` for a worked example that builds a selection
+config for each supported mode.
 
 ### Where this is checked
 
-`selectionValidation.ts` exports `validateGameConfig(gameConfig, rosterConfig)` - a pure,
+`selectionValidation.ts` exports `validateGameConfig(roomGameConfig, rosterConfig)` - a pure,
 Node-free async function (also wired up as this plugin's `GameLauncherPlugin.validateGameConfig`
 hook, and published under this package's `./selection-validation` subpath export) that
-reports every problem with a proposed config *before* a room exists: JSON-Schema shape
-errors against `gameConfigSchema`, plus the teamMode/selection-count checks above. It's
+reports every problem with a proposed config *before* a room exists: a non-empty room
+gameConfig, JSON-Schema errors in the lock's `gameConfig` against
+`gameConfigSchema`, more than one motif, plus the teamMode/selection-count checks above. It's
 called from three places - the room-creation client and, for matchmakers that opt in
 (see titled-room's `pluginValidators.ts`), the matchmaker server itself, both via this
 same function, and `buildArgs.ts`'s dynamic per-match check at match-start (the only place

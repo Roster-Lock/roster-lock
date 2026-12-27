@@ -42,12 +42,15 @@ export const TEAM_MODE_SELECTION_COUNTS: Record<IkemenTeamMode, { min: number, m
   turns: { min: 1, max: MAX_CHARACTERS_PER_SIDE },
 };
 
-// Room-shared - every participant agreed to these at room-creation time, so this is what a room
-// creator picks and other players inherit unchanged.
+// The roster lock's gameConfig - set once by the roster author and authoritative
+// for every match played with that lock (see gameConfigSchema.ts). Rooms don't get a say.
 export type IkemenGameConfig = {
-  // Applies to both sides. Normally left unset - it's derived from the room's selection config
-  // via engine.officialSelections. Set it only to override.
+  // Applies to both sides. Must agree with the selection config's engine.officialSelections tag
+  // when it has one - see selectionValidation.ts's validateGameConfig.
   teamMode: IkemenTeamMode,
   roundTime: number,
   rounds: number,
 };
+
+// What a room creator gets to set: nothing - see IkemenGameConfig.
+export type IkemenRoomConfig = Record<string, never>;

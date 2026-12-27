@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { RosterLockV1Config } from "@roster-lock/types";
-import { IKEMEN_ENGINE_PIECE_DEFINITIONS, IKEMEN_ENGINE_SHA } from "../src/engineConfig";
+import {
+  IKEMEN_ENGINE_PIECE_DEFINITIONS, IKEMEN_ENGINE_SHA, IKEMEN_ENGINE_CONFIG,
+} from "../src/engineConfig";
 import { syncSha256FromJSON } from "../src/hash";
+import { gameConfigSchema } from "../src/gameConfigSchema";
 
 // examples/mugen/roster-locks is built by examples/mugen/build-draft.sh, which
 // drives config-editor-cli's CLI surface piece-by-piece rather than importing
@@ -38,5 +41,39 @@ describe("IKEMEN_ENGINE_PIECE_DEFINITIONS", () => {
 
   it("matches package.json's published roster-lock.engineSha", () => {
     expect(packageJson["roster-lock"].engineSha).toBe(IKEMEN_ENGINE_SHA);
+  });
+});
+
+// build-draft.sh installs the schema from game-config-schema.json, so this is what catches that
+// falling behind gameConfigSchema.ts.
+describe("gameConfigSchema", () => {
+  it("is examples/mugen's published engine.gameConfigSchema", () => {
+    for(const mode of ["single", "tag", "turns"]){
+      const lock: RosterLockV1Config = JSON.parse(readFileSync(
+        join(__dirname, `../../../../examples/mugen/roster-locks/mugen-${mode}.roster-lock.json`), "utf-8"
+      ));
+      expect(lock.engine.gameConfigSchema, mode).toEqual(gameConfigSchema);
+    }
+  });
+
+  it("is exactly what game-config-schema.json installs", () => {
+    const installed = JSON.parse(readFileSync(
+      join(__dirname, "../../../../examples/mugen/roster-locks/game-config-schema.json"), "utf-8"
+    ));
+    expect(installed).toEqual(gameConfigSchema);
+  });
+});
+
+describe("IKEMEN_ENGINE_CONFIG", () => {
+  // Everything but officialSelections (the roster's own).
+  it("is the mugen example's engine section", () => {
+    const { officialSelections: _roster, ...engine } = mugenLock.engine;
+    expect(IKEMEN_ENGINE_CONFIG).toEqual(engine);
+  });
+
+  it("has schema defaults the plugin itself accepts", async () => {
+    const { validateLockGameConfig, gameConfigDefaults } = await import("../src/selectionValidation");
+    const gameConfig = gameConfigDefaults(IKEMEN_ENGINE_CONFIG.gameConfigSchema) as RosterLockV1Config["gameConfig"];
+    expect(validateLockGameConfig({ ...mugenLock, gameConfig })).toEqual([]);
   });
 });

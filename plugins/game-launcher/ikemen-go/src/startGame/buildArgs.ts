@@ -3,13 +3,15 @@ import {
   StartGameArgs, PieceType, PieceId, PlayerId, PersonalSelection
 } from "@roster-lock/types";
 import {
-  CHARACTER_PIECE_TYPE, STAGE_PIECE_TYPE, DEF_NAME_VARIABLE, MAX_CHARACTERS_PER_SIDE
+  CHARACTER_PIECE_TYPE, STAGE_PIECE_TYPE, MOTIF_PIECE_TYPE, DEF_NAME_VARIABLE, MAX_CHARACTERS_PER_SIDE,
+  MOTIF_DEFINITION_FILE,
 } from "../pieceTypes";
 import {
-  IkemenGameConfig, IkemenTeamMode, TEAM_MODE_SELECTION_COUNTS, assertSupportedTeamMode
+  IkemenGameConfig, IkemenRoomConfig, IkemenTeamMode, TEAM_MODE_SELECTION_COUNTS, assertSupportedTeamMode,
+  resolveGameConfig, validateLockGameConfig, validateMotifCount, teamModeMismatch,
 } from "../selectionValidation";
 
-export { IkemenGameConfig };
+export { IkemenGameConfig, IkemenRoomConfig };
 
 // This machine's side of the netplay connection, as the coordinator decided
 // it (see startGame): host listens on port; client dials hostIp:port.
@@ -30,7 +32,7 @@ const TEAM_MODE_NUMBERS = {
   tag: 3,
 } as const;
 
-function getPersonalCharacterSelection(args: StartGameArgs<IkemenGameConfig>): PersonalSelection {
+function getPersonalCharacterSelection(args: StartGameArgs<IkemenRoomConfig>): PersonalSelection {
   const { finalSelection } = args.selectionResult;
   const characterSelection = finalSelection[CHARACTER_PIECE_TYPE];
   if(!characterSelection){
@@ -48,7 +50,7 @@ function getPersonalCharacterSelection(args: StartGameArgs<IkemenGameConfig>): P
 // host-vs-client -log output for the same match - see docs/). Exported so
 // startGame/index.ts's post-match WinSide-to-PlayerId mapping uses this exact
 // same order rather than a second computation that could silently diverge.
-export function sortedPlayerIds(args: StartGameArgs<IkemenGameConfig>): Array<PlayerId> {
+export function sortedPlayerIds(args: StartGameArgs<IkemenRoomConfig>): Array<PlayerId> {
   const playerIds = Object.keys(getPersonalCharacterSelection(args).value).sort();
   if(playerIds.length !== 2){
     throw new Error(`ikemen-go only supports 2-side matches, got ${playerIds.length} player(s)`);
@@ -58,16 +60,27 @@ export function sortedPlayerIds(args: StartGameArgs<IkemenGameConfig>): Array<Pl
 
 export function buildIkemenArgs(
   netplay: IkemenNetplay,
-  args: StartGameArgs<IkemenGameConfig>,
+  args: StartGameArgs<IkemenRoomConfig>,
   officialTeamMode: IkemenTeamMode | undefined,
   logPath: string,
 ): Array<string> {
-  const gameConfig = (args.gameConfig ?? {}) as Partial<IkemenGameConfig>;
-  // gameConfig arrives as loosely-typed JSON (never schema-validated at this layer - see
-  // selectionValidation.ts's validateGameConfig for the call that does), so even though
-  // IkemenGameConfig["teamMode"] excludes "simul" at the type level, runtime data can still smuggle
-  // it through - hence the explicit assert rather than trusting the cast above.
-  if(gameConfig.teamMode !== undefined) assertSupportedTeamMode(gameConfig.teamMode);
+  // The lock's gameConfig is authoritative - args.gameConfig (the room's) is never read.
+  // A room that tried to set something was already refused by validateGameConfig at creation.
+  const gameConfig: IkemenGameConfig = resolveGameConfig(args.rosterConfig);
+  // Before the schema check, which would also reject "simul" (it's not in the enum) but only as
+  // "not one of the allowed values" - this says why.
+  if(typeof gameConfig.teamMode === "string") assertSupportedTeamMode(gameConfig.teamMode);
+  const lockProblems = validateLockGameConfig(args.rosterConfig);
+  if(lockProblems.length > 0){
+    throw new Error(`ikemen-go can't run this roster's gameConfig: ${lockProblems.join("; ")}`);
+  }
+  // Applies to both sides equally. The selection config's official tag, when it has one, has to
+  // agree - a lock saying "tag" over a selection config registered as "turns" is a mistake in the
+  // lock, and there's no telling which of the two the author meant.
+  const { teamMode } = gameConfig;
+  if(officialTeamMode !== undefined && officialTeamMode !== teamMode){
+    throw new Error(teamModeMismatch(teamMode, officialTeamMode));
+  }
 
   // No forced -windowed/-width/-height here - Ikemen's own save/config.ini (Fullscreen/
   // WindowWidth/WindowHeight) already controls this per-install, and a previous "just hardcode
@@ -98,14 +111,6 @@ export function buildIkemenArgs(
       );
     }
   }
-
-  // Explicit gameConfig wins, then the room's selection config, and only as a last resort a guess
-  // from character count - which can't tell tag from turns (both just mean "more than one"; simul
-  // is never guessed, since it isn't a supported mode at all - see selectionValidation.ts).
-  // Resolved once, not per side: it's documented as applying to both sides equally.
-  const teamMode: IkemenTeamMode = gameConfig.teamMode
-    ?? officialTeamMode
-    ?? (picksBySide.every(({ pieces }) => pieces.length === 1) ? "single" : "tag");
 
   picksBySide.forEach(({ playerId, pieces }, sideIndex) => {
     const { min, max } = TEAM_MODE_SELECTION_COUNTS[teamMode];
@@ -138,8 +143,11 @@ export function buildIkemenArgs(
     }
   }
 
-  if(typeof gameConfig.roundTime === "number") cliArgs.push("-time", String(gameConfig.roundTime));
-  if(typeof gameConfig.rounds === "number") cliArgs.push("-rounds", String(gameConfig.rounds));
+  const motifFile = motifFileFor(args);
+  if(motifFile) cliArgs.push("-r", motifFile);
+
+  cliArgs.push("-time", String(gameConfig.roundTime));
+  cliArgs.push("-rounds", String(gameConfig.rounds));
 
   // -ip has to be passed for BOTH sides, never omitted - Ikemen's own -h
   // output says so explicitly: "-ip <hostip> Connect to <hostip> for
@@ -161,6 +169,23 @@ export function buildIkemenArgs(
   return cliArgs;
 }
 
+// The roster's one motif (a "mandatory" piece type, so already downloaded for everyone), or
+// undefined to leave Ikemen on its own configured motif - when the roster lists none, or predates
+// the motif piece type entirely. -r takes the system.def itself, by absolute path: Ikemen checks
+// the path as-is before trying data/<name>/system.def (src/system.go), and resolves everything
+// system.def references (fight.def, fonts, sounds) relative to its folder.
+function motifFileFor(args: StartGameArgs<IkemenRoomConfig>): string | undefined {
+  const problems = validateMotifCount(args.rosterConfig);
+  if(problems.length > 0) throw new Error(problems.join("; "));
+  const motif = args.rosterConfig.rosters[MOTIF_PIECE_TYPE]?.[0];
+  if(!motif) return undefined;
+  const result = args.selectionResult.downloadResults[MOTIF_PIECE_TYPE]?.[motif.id];
+  if(!result){
+    throw new Error(`No downloaded piece for ${MOTIF_PIECE_TYPE}/${motif.id}`);
+  }
+  return join(result.folder, MOTIF_DEFINITION_FILE);
+}
+
 // Ikemen wants the .def file itself, never the folder holding it. Its char
 // loader (src/system.go - Select.AddChar) only infers "<name>/<name>.def" from
 // a bare name with no "/" in it; anything containing a slash and not already
@@ -172,7 +197,7 @@ export function buildIkemenArgs(
 // Absolute paths outside the Ikemen install are fine: SearchFile tries
 // filepath.IsAbs(file) before it prefixes anything with "chars/", so a piece
 // folder living wherever match-agent put it needs no symlink into the tree.
-function defFileFor(args: StartGameArgs<IkemenGameConfig>, pieceType: PieceType, pieceId: PieceId): string {
+function defFileFor(args: StartGameArgs<IkemenRoomConfig>, pieceType: PieceType, pieceId: PieceId): string {
   const result = args.selectionResult.downloadResults[pieceType]?.[pieceId];
   if(!result){
     throw new Error(`No downloaded piece for ${pieceType}/${pieceId}`);

@@ -5,6 +5,15 @@
 // Ikemen engine config and this plugin have to agree on out of band.
 export const CHARACTER_PIECE_TYPE = "character";
 export const STAGE_PIECE_TYPE = "stage";
+// Ikemen's "motif" (screenpack): system.def plus the fight.def lifebars,
+// fonts and sounds it points at. A "mandatory" piece type - nobody picks one;
+// a roster lists zero motifs (play on whatever motif the install has) or one
+// (everyone downloads it, and it's passed as -r). More than one is rejected,
+// since a match only runs one motif.
+export const MOTIF_PIECE_TYPE = "motif";
+// Fixed rather than a path variable: Ikemen's own convention, and what
+// `-r <folder>` itself looks for (src/system.go resolveMotifPath).
+export const MOTIF_DEFINITION_FILE = "system.def";
 
 // The pathVariables key naming a piece's .def file, minus the extension - so
 // `{ defName: "kfm" }` means the piece folder holds `kfm.def`. Same convention

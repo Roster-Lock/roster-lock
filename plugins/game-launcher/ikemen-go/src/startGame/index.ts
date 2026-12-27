@@ -3,16 +3,16 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { openSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { buildIkemenArgs, IkemenGameConfig, IkemenNetplay } from "./buildArgs";
+import { buildIkemenArgs, IkemenRoomConfig, IkemenNetplay } from "./buildArgs";
 import { toProcessHandle } from "./processHandle";
 import { resolveIkemenBinary } from "../binaryLocation";
 import { resolveOfficialTeamMode } from "../selectionValidation";
 import { resolveGameEndedResult } from "./gameResult";
 import { connectDirectIp } from "@roster-lock/direct-ip-coordinator";
 
-export { IkemenGameConfig };
+export { IkemenRoomConfig };
 
-export const startGame: GameLauncherPlugin<IkemenGameConfig>["startGame"] = async(
+export const startGame: GameLauncherPlugin<IkemenRoomConfig>["startGame"] = async(
   binaryLocation, target, connectionConfig, args
 )=>{
   const officialTeamMode = await resolveOfficialTeamMode(args.rosterConfig);

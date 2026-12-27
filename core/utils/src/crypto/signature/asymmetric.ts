@@ -13,8 +13,27 @@ export interface AsymmetricSignatureKeyPair {
 export const SIGNATURE_ASYMMETRIC = {
   generateKeyPair: generateAsymmetricSignatureKeyPair,
   createSignature: createAsymmetricMessageSignature,
-  verifySignature: verifyAsymmetricMessageSignature
+  verifySignature: verifyAsymmetricMessageSignature,
+  parseKey: parseSignatureKey,
 };
+
+// The algorithm a key names. It comes from the key, never from the signature,
+// so a verifier can't be talked into a different one.
+export type SignatureAlgorithm = "ed25519";
+
+// Splits a (public or private) signature key into its algorithm and its key
+// material's hex. Ed25519 is the default and is written untagged; any other
+// algorithm is written `tag:hex` (a post-quantum ML-DSA key, when one is
+// added). An explicit `ed25519:` is rejected so each key has exactly one
+// spelling - keys are identities. No tagged algorithm is supported yet.
+// Mirrors parse_signature_key in native/rust/core/src/crypto.rs.
+export function parseSignatureKey(key: string): { algorithm: SignatureAlgorithm, keyHex: string } {
+  const colon = key.indexOf(":");
+  if(colon === -1) return { algorithm: "ed25519", keyHex: key };
+  const tag = key.slice(0, colon);
+  if(tag === "ed25519") throw new Error(`Ed25519 keys are written without a tag (not "ed25519:...")`);
+  throw new Error(`unsupported signature algorithm "${tag}"`);
+}
 
 // ASN.1 DER wrappers for raw 32-byte Ed25519 keys (RFC 8410)
 const PKCS8_HEADER = new Uint8Array([
@@ -56,10 +75,15 @@ export async function createAsymmetricMessageSignature(
   privateSigningKey: PrivateKey,
   message: any,
 ): Promise<string> {
-  const privKey = await importPrivKey(hexToUint8Array(privateSigningKey));
+  const { algorithm, keyHex } = parseSignatureKey(privateSigningKey);
   const messageBytes = strToBuffer(canonicalJSONStringify(message));
-  const signature = await crypto.subtle.sign(ED25519, privKey, messageBytes);
-  return uint8ArrayToHex(new Uint8Array(signature));
+  switch(algorithm){
+    case "ed25519": {
+      const privKey = await importPrivKey(hexToUint8Array(keyHex));
+      const signature = await crypto.subtle.sign(ED25519, privKey, messageBytes);
+      return uint8ArrayToHex(new Uint8Array(signature));
+    }
+  }
 }
 
 export async function verifyAsymmetricMessageSignature(
@@ -68,9 +92,14 @@ export async function verifyAsymmetricMessageSignature(
   message: any,
 ): Promise<boolean> {
   try {
-    const pubKey = await importPubKey(hexToUint8Array(publicVerificationKey));
+    const { algorithm, keyHex } = parseSignatureKey(publicVerificationKey);
     const messageBytes = strToBuffer(canonicalJSONStringify(message));
-    return await crypto.subtle.verify(ED25519, pubKey, hexToUint8Array(signature), messageBytes);
+    switch(algorithm){
+      case "ed25519": {
+        const pubKey = await importPubKey(hexToUint8Array(keyHex));
+        return await crypto.subtle.verify(ED25519, pubKey, hexToUint8Array(signature), messageBytes);
+      }
+    }
   } catch(e) {
     return false;
   }

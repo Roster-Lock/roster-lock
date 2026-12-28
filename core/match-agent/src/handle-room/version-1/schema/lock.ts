@@ -16,6 +16,7 @@ export const engineCaster: ZodType<RosterLockV1Config["engine"]> = z.object({
         count: CountSchema,
         glob: z.array(z.string()),
       })),
+      count: CountSchema.optional(),
   })),
 })
 

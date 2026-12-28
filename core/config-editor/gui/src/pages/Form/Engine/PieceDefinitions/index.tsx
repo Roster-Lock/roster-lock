@@ -86,6 +86,7 @@ function PieceDefinitionCreator(
 }
 
 import { SelectionStrategyInput } from "./SelectionStrategyInput";
+import { PieceCountInput } from "./PieceCountInput";
 import { RequiresInput } from "./RequiresInput";
 import { PathVariableNamesInput } from "./PathVariablesInput";
 import { AssetsInput } from "./AssetDefinition";
@@ -106,9 +107,23 @@ function PieceDefinition(
     <div className="section">
       <SelectionStrategyInput
         value={value.selectionStrategy}
-        onChange={v => onChange({ ...value, selectionStrategy: v })}
+        onChange={v => {
+          // count only means something on mandatory types (and the lock
+          // refuses it anywhere else), so switching away drops it.
+          const { count, ...rest } = value;
+          onChange(v === "mandatory" ? { ...value, selectionStrategy: v } : { ...rest, selectionStrategy: v });
+        }}
       />
     </div>
+    {value.selectionStrategy === "mandatory" && <div className="section">
+      <PieceCountInput
+        value={value.count}
+        onChange={v => {
+          const { count, ...rest } = value;
+          onChange(v === undefined ? rest : { ...rest, count: v });
+        }}
+      />
+    </div>}
     <div className="section">
       <RequiresInput
         value={value.requires}

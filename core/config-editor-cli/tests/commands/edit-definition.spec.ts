@@ -91,4 +91,44 @@ describe("engine edit-definition", () => {
     expect(definition.selectionStrategy).toBe("personal");
     expect(definition.assets).toEqual([]);
   });
+  it("--count sets a mandatory type's count, and \"none\" removes it", async () => {
+    await runEditDefinition(["character", "--draft", draftPath, "--count", "0:1"]);
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"].count).toEqual([0, 1]);
+
+    await runEditDefinition(["character", "--draft", draftPath, "--count", "*"]);
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"].count).toBe("*");
+
+    // The (empty) roster has to fit the new count.
+    await runEditDefinition(["character", "--draft", draftPath, "--count", "2"]);
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"].count).toBe("*");
+
+    await runEditDefinition(["character", "--draft", draftPath, "--count", "0:*"]);
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"].count).toEqual([0, "*"]);
+
+    await runEditDefinition(["character", "--draft", draftPath, "--count", "none"]);
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"]).not.toHaveProperty("count");
+  });
+
+  it("--count rejects an invalid count", async () => {
+    for(const value of ["0", "2:1", "lots"]){
+      await runEditDefinition(["character", "--draft", draftPath, "--count", value]);
+      expect(process.exitCode).toBe(1);
+      process.exitCode = undefined;
+    }
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"]).not.toHaveProperty("count");
+  });
+
+  it("refuses to leave a count on a type switched away from mandatory", async () => {
+    await runEditDefinition(["character", "--draft", draftPath, "--count", "0:1"]);
+    await runEditDefinition(["character", "--draft", draftPath, "--strategy", "shared"]);
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"].selectionStrategy).toBe("mandatory");
+
+    await runEditDefinition(["character", "--draft", draftPath, "--strategy", "shared", "--count", "none"]);
+    expect(process.exitCode).toBeUndefined();
+    expect(readDraftFile().stagedLock.engine.pieceDefinitions["character"].selectionStrategy).toBe("shared");
+  });
 });

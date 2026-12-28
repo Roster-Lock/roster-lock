@@ -25,6 +25,7 @@ export const pieceDefinitionSchema = z.object({
   requires: z.array(z.string()),
   pathVariables: z.array(z.string()),
   assets: z.array(assetSchema),
+  count: countSchema.optional(),
 }).strict();
 
 const pieceHumanInfoSchema = z.object({

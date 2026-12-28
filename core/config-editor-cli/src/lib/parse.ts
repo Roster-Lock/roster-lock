@@ -40,3 +40,10 @@ export function parseStrategy(value: string): "mandatory" | "personal" | "shared
   }
   return normalized as "mandatory" | "personal" | "shared" | "on demand";
 }
+
+// A mandatory piece type's --count: the same n / "*" / min:max syntax as an
+// asset's, or (edit-definition only - see allowNone) "none" to remove it.
+export function parsePieceCount(value: string, allowNone = false): Count | undefined {
+  if(allowNone && value === "none") return undefined;
+  return parseCount(value);
+}

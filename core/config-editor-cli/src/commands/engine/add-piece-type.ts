@@ -4,7 +4,7 @@ import { RosterLockV1Config } from "@roster-lock/types";
 import { resolveDraftPath, readDraft, writeDraft } from "../../lib/draft-io";
 import { withDraftOption } from "../../lib/cli-options";
 import { withErrorHandling } from "../../lib/errors";
-import { parseCommaList, parseStrategy } from "../../lib/parse";
+import { parseCommaList, parseStrategy, parsePieceCount } from "../../lib/parse";
 import { readJsonInput } from "../../lib/json-input";
 import { pieceDefinitionSchema } from "../../lib/schemas";
 import { describeSchemaShape } from "../../lib/schema-help";
@@ -17,13 +17,14 @@ export const addPieceTypeCommand = withDraftOption(new Command("add-piece-type")
   .option("--strategy <strategy>", "mandatory|personal|shared|on-demand")
   .option("--requires <types>", "comma-separated list of required on-demand piece types")
   .option("--path-variables <names>", "comma-separated list of path variable names")
+  .option("--count <count>", "mandatory piece types only: how many pieces the roster may list - n, \"*\" or min:max (default: any number)")
   .option(
     "--json <file>",
     "read the full piece-type definition (including assets) from a JSON file (or \"-\" for stdin), instead of the flags above. " +
     `Shape: ${describeSchemaShape(pieceDefinitionSchema)}`
   )
   .action(withErrorHandling(async (pieceType: string, opts: {
-    draft?: string, strategy?: string, requires?: string, pathVariables?: string, json?: string
+    draft?: string, strategy?: string, requires?: string, pathVariables?: string, count?: string, json?: string
   }) => {
     const draftPath = resolveDraftPath(opts.draft);
     const draft = readDraft(draftPath);
@@ -39,6 +40,7 @@ export const addPieceTypeCommand = withDraftOption(new Command("add-piece-type")
         requires: parseCommaList(opts.requires),
         pathVariables: parseCommaList(opts.pathVariables),
         assets: [],
+        ...(opts.count !== undefined ? { count: parsePieceCount(opts.count) } : {}),
       };
 
     draft.stagedLock.engine.pieceDefinitions[pieceType] = definition;

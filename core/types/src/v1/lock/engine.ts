@@ -12,6 +12,15 @@ export type RosterLockEngineConfig = {
     requires: Array<PieceType>
     pathVariables: Array<string>,
     assets: Array<EngineAssetDefinition>
+    /*
+    Only for "mandatory" piece types: how many pieces the roster may list -
+    exactly n, any number ("*"), or a [min, max] range (max may be "*"), the
+    same Count an asset uses for its files. Nobody picks a mandatory piece -
+    every player downloads all of them - so this is how an engine that can only
+    use so many at once (e.g. Ikemen's one motif per match, [0, 1]) says so.
+    Absent means any number.
+    */
+    count?: Count,
   }>,
   /*
   Selection configs the engine's own UI/matchmaker knows how to drive (e.g. "3v3

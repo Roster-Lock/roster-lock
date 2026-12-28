@@ -8,12 +8,21 @@ import { requirementsSchema, requirementKeywords } from "./requirements";
 import { pathVariablesSchema, pathVariableKeywords } from "./variables";
 import { officialSelectionsSchema, officialSelectionsKeywords } from "./officialSelections";
 import { gameConfigSchemaSchema, gameConfigSchemaKeywords } from "./gameConfigSchema";
-import { nullable } from "../../../../../util-types/json-schema";
+import { nullable, defineKeyword } from "../../../../../util-types/json-schema";
+import { countSchema } from "../../../shared/count";
+import { validatePieceCount } from "../validate/piece/piece-count";
+
+const pieceCountSchemaValidator = defineKeyword({
+  keyword: "enginePieceCountOnlyMandatory",
+  type: "object",
+  validate: validatePieceCount,
+});
 
 const pieceDefinitionSchema: JSONSchemaType<
   RosterLockEngineConfig["pieceDefinitions"][string]
 > = {
   type: "object",
+  [pieceCountSchemaValidator.keyword]: true,
   required: ["selectionStrategy", "requires", "pathVariables", "assets"],
   additionalProperties: false,
   properties: {
@@ -21,6 +30,8 @@ const pieceDefinitionSchema: JSONSchemaType<
     pathVariables: pathVariablesSchema,
     requires: requirementsSchema,
     assets: assetsSchema,
+    // Only allowed on "mandatory" piece types - see validate/piece/piece-count.ts.
+    count: nullable(countSchema),
   },
 }
 
@@ -51,5 +62,6 @@ export const engineKeywords = [
   ...assetKeywords,
   ...officialSelectionsKeywords,
   ...gameConfigSchemaKeywords,
+  pieceCountSchemaValidator,
 ]
 

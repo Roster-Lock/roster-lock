@@ -34,6 +34,7 @@ export function validateRosterLockPieces(
       const piece = pieceList[i];
       validatePieceInEngine(pieceType, engine);
       const pieceConfig = engine.pieceDefinitions[pieceType];
+      if(i === 0) validateRosterPieceCount(pieceType, pieceList, pieceConfig);
 
       validatePieceId(piece.id);
       validatePieceIdUniqueness(piece.id, i, pieceList);
@@ -80,4 +81,25 @@ export function validatePieceInEngine(
   if(!(pieceType in engine.pieceDefinitions)){
     throw new Error(`Piece type ${pieceType} is not defined in engine`);
   }
+}
+
+// A "mandatory" piece type's count (see the engine's pieceDefinitions) -
+// every player downloads every piece on such a roster, so this is the only
+// place its size is limited.
+export function validateRosterPieceCount(
+  pieceType: string,
+  pieceList: RosterLockV1Config["rosters"][string],
+  definition: RosterLockV1Config["engine"]["pieceDefinitions"][string],
+){
+  const count = definition.count;
+  if(count === undefined || count === "*") return;
+  const [min, max] = Array.isArray(count) ? count : [count, count];
+  const actual = pieceList.length;
+  if(actual >= min && (max === "*" || actual <= max)) return;
+  const expected = (
+    min === max ? `exactly ${min}` :
+    max === "*" ? `at least ${min}` :
+    `${min} to ${max}`
+  );
+  throw new Error(`Roster for ${pieceType} lists ${actual} pieces, but the engine expects ${expected}`);
 }

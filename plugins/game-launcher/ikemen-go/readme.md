@@ -20,7 +20,8 @@ this plugin without changing one or the other.
 `mandatory`, so nobody picks one: every player downloads whatever the roster lists. A
 roster lists **zero** motifs, and players keep whatever motif their Ikemen install is set
 to, or **one**, which is passed as `-r <folder>/system.def`. More than one is rejected,
-since a match only runs one motif. Ikemen resolves everything `system.def` references
+since a match only runs one motif: the piece definition sets `count: [0, 1]`, so the lock
+validator refuses such a roster, and the plugin checks again before launching. Ikemen resolves everything `system.def` references
 (`fight.def` lifebars, fonts, sounds) relative to that folder.
 
 ## The `defName` path variable

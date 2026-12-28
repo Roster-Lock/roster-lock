@@ -55,8 +55,9 @@ async function buildArgs(
     gameConfig?: unknown,
     // Merged into the lock's gameConfig, which is what actually decides.
     lockGameConfig?: Record<string, unknown>,
-    // Motif pieces to add to the roster (and to the final selection/downloads, the way a
-    // "mandatory" piece type ends up there).
+    // Motif pieces to put on the roster in place of the lock's own (and in the final
+    // selection/downloads, the way a "mandatory" piece type ends up there). Left out,
+    // the lock's own motifs are selected and downloaded.
     motifs?: Array<string>,
     connection?: IkemenNetplay,
     config?: RosterLockV1Config,
@@ -67,7 +68,7 @@ async function buildArgs(
   if(options.lockGameConfig){
     config.gameConfig = { ...config.gameConfig, ...options.lockGameConfig } as never;
   }
-  const motifs = options.motifs ?? [];
+  const motifs = options.motifs ?? (config.rosters.motif ?? []).map((piece) => piece.id);
   if(options.motifs){
     config.rosters.motif = motifs.map((id) => ({
       ...config.rosters.stage[0], id, pathVariables: {},
@@ -263,7 +264,7 @@ describe("buildIkemenArgs - match settings", () => {
 
 describe("buildIkemenArgs - motif", () => {
   it("leaves the install's own motif alone when the roster lists none", async () => {
-    expect(await buildArgs({ alice: [KFM], bob: [KYO] })).not.toContain("-r");
+    expect(await buildArgs({ alice: [KFM], bob: [KYO] }, { motifs: [] })).not.toContain("-r");
   });
 
   it("points -r at the roster motif's system.def", async () => {

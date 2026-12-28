@@ -34,7 +34,7 @@
   "roster-lock": {
     "pluginType": "game-launcher",
     "priority": 0,
-    "engineSha": "b999c3fa24828c055e1a42cfbc2017de8ac2fbe78da5158657000272c89b598f"
+    "engineSha": "51e375b65f9801d04f3a24a222f10dace13ef2807a6b67a6559e73fdf5b46acc"
   },
   "publishConfig": {
     "access": "public"

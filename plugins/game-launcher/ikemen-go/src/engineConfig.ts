@@ -68,6 +68,8 @@ export const IKEMEN_ENGINE_PIECE_DEFINITIONS: RosterLockEngineConfig["pieceDefin
   // pieceTypes.ts's MOTIF_PIECE_TYPE.
   [MOTIF_PIECE_TYPE]: {
     selectionStrategy: "mandatory",
+    // Zero or one motif per match - the lock validator refuses a roster with more.
+    count: [0, 1],
     requires: [],
     pathVariables: [],
     assets: [

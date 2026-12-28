@@ -81,9 +81,10 @@ $CLI engine add-asset stage docs --draft "$DRAFT" \
 # --- motif -----------------------------------------------------------------
 # Ikemen's screenpack: system.def plus the lifebars/fonts/sounds it references.
 # "mandatory" - nobody picks it; every player downloads whatever's in the roster.
-# This example lists none (players keep their install's own motif); the
-# ikemen-go plugin accepts at most one and passes it as -r <folder>/system.def.
-$CLI engine add-piece-type motif --draft "$DRAFT" --strategy mandatory
+# This example lists one (pieces/motifs/mugen1). --count 0:1: Ikemen runs at
+# most one motif per match, passed as -r <folder>/system.def, so the lock
+# itself refuses a roster with more.
+$CLI engine add-piece-type motif --draft "$DRAFT" --strategy mandatory --count 0:1
 
 # First, so the root system.def lands here rather than in "screens" below (a
 # file goes to the first asset whose glob matches).
@@ -149,6 +150,9 @@ extract_portrait "$PIECES_DIR/stages/stage0_storm/stage0_storm.sff" 500,1 storm_
   --base "$IMG_DIR/stage0.png" --arc "$PIECES_DIR/stages/stage0_rainbow/rainbow-arc.png" \
   --sparkle "$PIECES_DIR/stages/stage0_rainbow/rainbow-sparkle.png" --out "$IMG_DIR/stage0_rainbow.png"
 
+# The motif's title logo (system.sff 0,0).
+extract_portrait "$PIECES_DIR/motifs/mugen1/system.sff" 0,0 mugen1
+
 # --- rosters ---------------------------------------------------------------
 # kfm and kfm_zss both self-report as "Kung Fu Man" by Elecbyte, which would
 # collide on the generated @author/name id - hence the explicit names here.
@@ -158,10 +162,13 @@ add_piece(){
   if [ -n "$imageName" ]; then
     imageJson=",\"image\":\"data:image/png;base64,$(base64 -w0 "$IMG_DIR/$imageName.png")\""
   fi
+  # A motif has no path variables - its definition is always system.def.
+  local pathVarArgs=()
+  if [ -n "$defName" ]; then pathVarArgs=(--path-variables "defName=$defName"); fi
   printf '{"humanInfo":{"name":"%s","author":"%s","url":"%s"%s}}' \
     "$name" "$author" "https://example.local/mugen/$type" "$imageJson" \
     | $CLI roster add-piece "$type" "$PIECES_DIR/$folder" --draft "$DRAFT" \
-        --path-variables "defName=$defName" \
+        "${pathVarArgs[@]}" \
         --download-source "$BASE_URL/$folder.tar" \
         --json -
 }
@@ -176,6 +183,11 @@ add_piece character chars/kfm_shadow   kfm_shadow   "Kung Fu Man (Shadow)"   "El
 add_piece stage stages/stage0         stage0         "Training Room"          "Elecbyte" stage0
 add_piece stage stages/stage0_storm   stage0_storm   "Training Room (Storm)"   "Elecbyte" stage0_storm
 add_piece stage stages/stage0_rainbow stage0_rainbow "Training Room (Rainbow)" "Elecbyte" stage0_rainbow
+
+# One motif, so every match runs on it (-r <folder>/system.def). It labels its
+# title menu and round call "MOTIF TEST" so it's obvious it loaded - see
+# pieces/motifs/mugen1/readme.txt.
+add_piece motif motifs/mugen1 "" "MUGEN 1.0 (Motif Test)" "Elecbyte" mugen1
 
 # --- selection -------------------------------------------------------------
 # The stage is a "shared" piece type, so every player picks one and they have to

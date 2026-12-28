@@ -1,6 +1,6 @@
-// Base module for team-mode types/constants - no dependency on gameConfigSchema.ts or
+// Base module for team-mode types/constants - no dependency on engineConfig/gameConfigSchema.ts or
 // selectionValidation.ts, so both of those (which depend on this one, and on each other in one
-// direction only: selectionValidation.ts -> gameConfigSchema.ts) can share it without a cycle.
+// direction only: selectionValidation.ts -> engineConfig/gameConfigSchema.ts) can share it without a cycle.
 import { MAX_CHARACTERS_PER_SIDE } from "./pieceTypes";
 
 // The team modes this plugin actually supports today. Ikemen itself also has "simul", but that
@@ -43,7 +43,7 @@ export const TEAM_MODE_SELECTION_COUNTS: Record<IkemenTeamMode, { min: number, m
 };
 
 // The roster lock's gameConfig - set once by the roster author and authoritative
-// for every match played with that lock (see gameConfigSchema.ts). Rooms don't get a say.
+// for every match played with that lock (see engineConfig/gameConfigSchema.ts). Rooms don't get a say.
 export type IkemenGameConfig = {
   // Applies to both sides. Must agree with the selection config's engine.officialSelections tag
   // when it has one - see selectionValidation.ts's validateGameConfig.

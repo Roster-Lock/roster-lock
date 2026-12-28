@@ -33,7 +33,7 @@ export async function listAllowedGameLaunchers(): Promise<Array<{ pluginName: st
 // A room may only be created for ikemen-go, and only when the roster
 // config's own engine.pieceDefinitions actually hashes to
 // IKEMEN_ENGINE_SHA - the same "Engine Sha" comparison
-// plugins/game-launcher/ikemen-go/src/engineConfig.ts documents (a mismatch
+// plugins/game-launcher/ikemen-go/src/engineConfig/index.ts documents (a mismatch
 // means the roster's piece layout doesn't match what the plugin structurally
 // needs, e.g. a missing defName path variable).
 export async function assertGameLauncherAllowed(pluginName: string, rosterConfig: any): Promise<void> {

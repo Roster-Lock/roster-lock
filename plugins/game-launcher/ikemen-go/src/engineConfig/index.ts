@@ -1,8 +1,8 @@
 import { RosterLockEngineConfig } from "@roster-lock/types";
 import {
   CHARACTER_PIECE_TYPE, STAGE_PIECE_TYPE, MOTIF_PIECE_TYPE, DEF_NAME_VARIABLE, MOTIF_DEFINITION_FILE,
-} from "./pieceTypes";
-import { syncSha256FromJSON } from "./hash";
+} from "../pieceTypes";
+import { syncSha256FromJSON } from "../hash";
 import { gameConfigSchema } from "./gameConfigSchema";
 
 // The pieceDefinitions this plugin needs a roster's engine config to match,

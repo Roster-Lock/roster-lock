@@ -22,8 +22,8 @@
       "default": "./dist/selectionValidation.js"
     },
     "./engine-config": {
-      "types": "./src/engineConfig.ts",
-      "default": "./dist/engineConfig.js"
+      "types": "./src/engineConfig/index.ts",
+      "default": "./dist/engineConfig/index.js"
     },
     "./release": {
       "types": "./src/release.ts",

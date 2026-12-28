@@ -4,7 +4,7 @@ import { getBinary } from "./getBinary";
 import { IKEMEN_ENGINE_SHA } from "./engineConfig";
 import { startGame, IkemenRoomConfig } from "./startGame";
 import { validateBinaryLocation } from "./validateBinaryLocation";
-import { roomConfigSchema } from "./gameConfigSchema";
+import { roomConfigSchema } from "./engineConfig/gameConfigSchema";
 import { validateGameConfig } from "./selectionValidation";
 import { getPreview, useDefaultPreview } from "./preview";
 import { canSupport, IKEMEN_PLATFORMS } from "./support";
@@ -23,7 +23,7 @@ const IkemenGo: GameLauncherPlugin<IkemenRoomConfig> = {
   supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode },
   canSupport,
   engineSha: IKEMEN_ENGINE_SHA,
-  // Empty: the roster lock's gameConfig (schema: gameConfigSchema.ts) sets every match
+  // Empty: the roster lock's gameConfig (schema: engineConfig/gameConfigSchema.ts) sets every match
   // setting, so a room has nothing to pick - see validateGameConfig.
   gameConfigSchema: roomConfigSchema,
   // Nothing beyond binaryLocation is configurable - the hosting port and

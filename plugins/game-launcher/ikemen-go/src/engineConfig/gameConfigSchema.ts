@@ -1,13 +1,13 @@
 import { JSONSchemaType } from "ajv";
-import { IkemenGameConfig, IkemenRoomConfig, SUPPORTED_TEAM_MODES } from "./teamMode";
+import { IkemenGameConfig, IkemenRoomConfig, SUPPORTED_TEAM_MODES } from "../teamMode";
 
-// Split out of index.ts so selectionValidation.ts's validateGameConfig can compile and run this
+// Split out of src/index.ts so ../selectionValidation.ts's validateGameConfig can compile and run this
 // same schema (ajv) rather than a second, hand-maintained description of the same shape. Imports
-// from ./teamMode rather than ./selectionValidation specifically to avoid a cycle:
-// selectionValidation.ts itself imports this schema object.
+// from ../teamMode rather than ../selectionValidation specifically to avoid a cycle:
+// ../selectionValidation.ts itself imports this schema object.
 
 // The schema for a roster lock's gameConfig - published as the lock's engine.gameConfigSchema (see
-// engineConfig.ts's IKEMEN_ENGINE_CONFIG) so an editor can render the form without this plugin,
+// ./index.ts's IKEMEN_ENGINE_CONFIG) so an editor can render the form without this plugin,
 // prefilled from the `default`s below. The roster author's values in gameConfig are
 // authoritative - every match on that lock uses them. A lock with no gameConfig at all runs on
 // the `default`s below.

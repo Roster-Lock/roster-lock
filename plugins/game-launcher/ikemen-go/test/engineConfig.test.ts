@@ -6,7 +6,7 @@ import {
   IKEMEN_ENGINE_PIECE_DEFINITIONS, IKEMEN_ENGINE_SHA, IKEMEN_ENGINE_CONFIG,
 } from "../src/engineConfig";
 import { syncSha256FromJSON } from "../src/hash";
-import { gameConfigSchema } from "../src/gameConfigSchema";
+import { gameConfigSchema } from "../src/engineConfig/gameConfigSchema";
 
 // examples/mugen/roster-locks is built by examples/mugen/build-draft.sh, which
 // drives config-editor-cli's CLI surface piece-by-piece rather than importing
@@ -22,7 +22,7 @@ const mugenLock: RosterLockV1Config = JSON.parse(
 // titled-room's admin UI reads engineSha off this plugin's *published*
 // package.json (see titled-room/src/admin/npm-registry.ts) rather than
 // trusting an admin to type it in - so package.json's "roster-lock".engineSha
-// has to be updated by hand alongside engineConfig.ts. This test is what
+// has to be updated by hand alongside engineConfig/index.ts. This test is what
 // catches the two drifting apart, same as the pieceDefinitions check above.
 const packageJson = JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf-8"));
 
@@ -45,7 +45,7 @@ describe("IKEMEN_ENGINE_PIECE_DEFINITIONS", () => {
 });
 
 // build-draft.sh installs the schema from game-config-schema.json, so this is what catches that
-// falling behind gameConfigSchema.ts.
+// falling behind engineConfig/gameConfigSchema.ts.
 describe("gameConfigSchema", () => {
   it("is examples/mugen's published engine.gameConfigSchema", () => {
     for(const mode of ["single", "tag", "turns"]){

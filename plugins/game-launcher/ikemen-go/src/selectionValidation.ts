@@ -12,7 +12,7 @@ import { Validator } from "@cfworker/json-schema";
 import { Count, RosterLockV1Config } from "@roster-lock/types";
 import { createShaFromJSON } from "@roster-lock/utils";
 import { CHARACTER_PIECE_TYPE, MOTIF_PIECE_TYPE } from "./pieceTypes";
-import { gameConfigSchema } from "./gameConfigSchema";
+import { gameConfigSchema } from "./engineConfig/gameConfigSchema";
 import {
   IkemenGameConfig, IkemenRoomConfig, IkemenTeamMode, SUPPORTED_TEAM_MODES, TEAM_MODE_SELECTION_COUNTS,
   assertSupportedTeamMode, isEngineTeamMode,
@@ -65,7 +65,7 @@ export function validateSelectionCount(teamMode: IkemenTeamMode, count: Count): 
   return [];
 }
 
-// gameConfigSchema.ts's JSONSchemaType<IkemenGameConfig> annotation (ajv, type-only - see that
+// engineConfig/gameConfigSchema.ts's JSONSchemaType<IkemenGameConfig> annotation (ajv, type-only - see that
 // file's own import) keeps this schema's shape checked against IkemenGameConfig at compile time;
 // @cfworker/json-schema's own Schema type is intentionally loose ([key: string]: any), so this
 // cast doesn't lose that guarantee, it just isn't the type the interpreter itself declares.

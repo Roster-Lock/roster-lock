@@ -145,6 +145,18 @@ export function createEditorV1Router(plugins: PluginManager, folderDB: IFolderDB
     }
   });
 
+  // What each script in the lock's scriptDictionary imports, so the editor can
+  // tell which scripts the selection config still uses - see
+  // @roster-lock/shared's computeScriptUsage.
+  router.post("/trace-script-imports", async (request)=>{
+    const body = z.object({ config: z.any() }).safeParse(await jsonBody(request.req));
+    if(!body.success) throw new HTTPError(400, "Bad body", body.error.issues);
+    if(typeof body.data.config?.selection?.scriptDictionary !== "object"){
+      throw new HTTPError(400, "Bad body", "config.selection.scriptDictionary is missing");
+    }
+    sendJSON(request, await plugins.traceScriptImports(body.data.config));
+  });
+
   router.post("/download-source-version", async (request)=>{
     const body = DownloadSourceVersionSchema.safeParse(await jsonBody(request.req));
     if(!body.success) throw new HTTPError(400, "Bad body", body.error.issues);

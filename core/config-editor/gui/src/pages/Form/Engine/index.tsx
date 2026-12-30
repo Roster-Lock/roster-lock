@@ -2,6 +2,7 @@
 import type { RosterLockV1Draft } from "@roster-lock/types";
 import type { InputProps } from "../../../utils/react/input";
 import { PieceDefinitions } from "./PieceDefinitions";
+import { SuggestedSelectionsEditor } from "./SuggestedSelections";
 export { EngineLegend } from "./Legend";
 
 export function EngineConfigForm({ value, onChange }: InputProps<RosterLockV1Draft["stagedLock"]>){
@@ -32,6 +33,7 @@ export function EngineConfigForm({ value, onChange }: InputProps<RosterLockV1Dra
       config={value}
       setConfig={onChange}
     />
+    <SuggestedSelectionsEditor config={value} setConfig={onChange} />
   </>
 }
 

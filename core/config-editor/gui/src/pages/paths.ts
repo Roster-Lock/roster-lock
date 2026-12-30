@@ -30,7 +30,7 @@ export function addPrefixToPaths(prefix: string){
 
   function addPrefixToPathsRecursive(paths: Paths){
     const result: Paths = {};
-    for(const [key, path] of Object.keys(paths)){
+    for(const [key, path] of Object.entries(paths)){
       if(typeof path === "string") result[key] = prefix + path;
       else result[key] = addPrefixToPathsRecursive(path);
     }

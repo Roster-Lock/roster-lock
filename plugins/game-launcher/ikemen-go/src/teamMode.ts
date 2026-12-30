@@ -11,9 +11,8 @@ export const SUPPORTED_TEAM_MODES = ["single", "tag", "turns"] as const;
 export type IkemenTeamMode = typeof SUPPORTED_TEAM_MODES[number];
 
 // Ikemen's full TeamMode enum (src/system.go - TM_Single/TM_Simul/TM_Turns/TM_Tag), needed here
-// (not just SUPPORTED_TEAM_MODES) so a selection config officially tagged "simul" is recognized
-// and explicitly rejected, rather than falling through as "unrecognized tag" and silently guessed
-// around instead.
+// (not just SUPPORTED_TEAM_MODES) so a gameConfig.teamMode of "simul" is recognized and rejected
+// with the reason, rather than as just "not one of the allowed values".
 const ALL_ENGINE_TEAM_MODES = ["single", "simul", "turns", "tag"] as const;
 type IkemenEngineTeamMode = typeof ALL_ENGINE_TEAM_MODES[number];
 
@@ -45,8 +44,8 @@ export const TEAM_MODE_SELECTION_COUNTS: Record<IkemenTeamMode, { min: number, m
 // The roster lock's gameConfig - set once by the roster author and authoritative
 // for every match played with that lock (see engineConfig/gameConfigSchema.ts). Rooms don't get a say.
 export type IkemenGameConfig = {
-  // Applies to both sides. Must agree with the selection config's engine.officialSelections tag
-  // when it has one - see selectionValidation.ts's validateGameConfig.
+  // Applies to both sides. The character selection config's count has to fit it - see
+  // selectionValidation.ts's validateGameConfig.
   teamMode: IkemenTeamMode,
   roundTime: number,
   rounds: number,

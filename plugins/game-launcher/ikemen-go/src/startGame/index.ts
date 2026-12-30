@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { buildIkemenArgs, IkemenRoomConfig, IkemenNetplay } from "./buildArgs";
 import { toProcessHandle } from "./processHandle";
 import { resolveIkemenBinary } from "../binaryLocation";
-import { resolveOfficialTeamMode } from "../selectionValidation";
 import { resolveGameEndedResult } from "./gameResult";
 import { connectDirectIp } from "@roster-lock/direct-ip-coordinator";
 
@@ -15,7 +14,6 @@ export { IkemenRoomConfig };
 export const startGame: GameLauncherPlugin<IkemenRoomConfig>["startGame"] = async(
   binaryLocation, target, connectionConfig, args
 )=>{
-  const officialTeamMode = await resolveOfficialTeamMode(args.rosterConfig);
   const resolvedPath = resolveIkemenBinary(binaryLocation, target);
 
   // Ikemen netplays over plain TCP, so the players connect through the
@@ -29,7 +27,7 @@ export const startGame: GameLauncherPlugin<IkemenRoomConfig>["startGame"] = asyn
     : { party: "client", hostIp: connection.hostIp, port: connection.port };
   const closeConnection = () => { connection.close().catch(() => {}); };
   try {
-    return spawnIkemen(binaryLocation, resolvedPath, netplay, args, officialTeamMode, closeConnection);
+    return spawnIkemen(binaryLocation, resolvedPath, netplay, args, closeConnection);
   } catch(e){
     closeConnection();
     throw e;
@@ -38,7 +36,7 @@ export const startGame: GameLauncherPlugin<IkemenRoomConfig>["startGame"] = asyn
 
 function spawnIkemen(
   installRoot: string, resolvedPath: string, netplay: IkemenNetplay, args: Parameters<typeof startGame>[3],
-  officialTeamMode: Awaited<ReturnType<typeof resolveOfficialTeamMode>>, closeConnection: () => void,
+  closeConnection: () => void,
 ){
   // Ikemen resolves data/, external/ and save/ relative to the working
   // directory, not to its own executable, so it runs from the install root
@@ -64,7 +62,7 @@ function spawnIkemen(
   // Ikemen's own -log end-of-match result dump (WinSide etc.), read back
   // below once the process exits to report a result via args.gameEnded.
   const logFile = join(runDir, "result-log.txt");
-  const cliArgs = buildIkemenArgs(netplay, args, officialTeamMode, logFile);
+  const cliArgs = buildIkemenArgs(netplay, args, logFile);
   const child = spawn(resolvedPath, cliArgs, {
     cwd,
     detached: true,

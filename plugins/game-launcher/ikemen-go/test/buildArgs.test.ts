@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { StartGameArgs, RosterLockV1Config } from "@roster-lock/types";
 import { buildIkemenArgs, IkemenRoomConfig, IkemenNetplay } from "../src/startGame/buildArgs";
-import { resolveOfficialTeamMode } from "../src/selectionValidation";
 
 // The real MUGEN example config, not a hand-written stub - it's what proves the
 // defName convention survives a config the editor actually produced. Rebuild it
@@ -98,8 +97,7 @@ async function buildArgs(
       },
     },
   } as unknown as StartGameArgs<IkemenRoomConfig>;
-  const officialTeamMode = await resolveOfficialTeamMode(config);
-  return buildIkemenArgs(options.connection ?? HOST, args, officialTeamMode, LOG_PATH);
+  return buildIkemenArgs(options.connection ?? HOST, args, LOG_PATH);
 }
 
 // Reads the value Ikemen would see for a flag, e.g. valueOf(args, "-p1").
@@ -151,9 +149,7 @@ describe("buildIkemenArgs - team modes", () => {
     }
   });
 
-  // Each published lock carries one of the four selection configs, all four of
-  // which are registered in engine.officialSelections. The mode follows from
-  // whichever one the room agreed on.
+  // Each published lock carries its own selection config and gameConfig.teamMode.
   it.each([
     ["single", "0", 1],
     ["tag", "3", 3],
@@ -168,13 +164,6 @@ describe("buildIkemenArgs - team modes", () => {
     expect(lock.selection.piece.character.validation.count).toBe(count);
   });
 
-  it("refuses a lock whose teamMode disagrees with the selection config's official tag", async () => {
-    await expect(buildArgs({ alice: [KFM, BAIKEN, KYO], bob: [KFM, BAIKEN, KYO] }, {
-      config: loadLock("tag"),
-      lockGameConfig: { teamMode: "turns" },
-    })).rejects.toThrow(/gameConfig\.teamMode is "turns".*as "tag"/);
-  });
-
   it("never reads the room's gameConfig", async () => {
     const args = await buildArgs({ alice: [KFM, BAIKEN, KYO], bob: [KFM, BAIKEN, KYO] }, {
       config: loadLock("tag"),
@@ -184,12 +173,9 @@ describe("buildIkemenArgs - team modes", () => {
     expect(valueOf(args, "-rounds")).not.toBe("9");
   });
 
-  it("uses the lock's teamMode as-is when no official selection matches", async () => {
-    // A custom selection config is still valid, it just isn't one of the
-    // engine's registered ones - so there's no tag to check the mode against.
+  it("uses the lock's teamMode as-is for a custom selection config", async () => {
+    // Not one of the engine's suggestions - still valid, as long as the picks fit the mode.
     const config = JSON.parse(JSON.stringify(rosterConfig)) as RosterLockV1Config;
-    // 1-2 picks isn't any of the four registered counts, so it hashes to
-    // something officialSelections has never heard of.
     config.selection.piece.character.validation.count = [1, 2];
     const args = await buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, {
       config, lockGameConfig: { teamMode: "turns" },
@@ -199,16 +185,6 @@ describe("buildIkemenArgs - team modes", () => {
 
   it("rejects \"simul\" pinned in the lock's gameConfig", async () => {
     await expect(buildArgs({ alice: [KFM], bob: [KYO] }, { lockGameConfig: { teamMode: "simul" } }))
-      .rejects.toThrow(/doesn't support "simul" team mode yet/);
-  });
-
-  it("rejects a selection config officially tagged \"simul\"", async () => {
-    // No published simul lock (ikemen-go doesn't support the mode) - re-tag the tag lock's entry.
-    const config = loadLock("tag");
-    config.engine.officialSelections = config.engine.officialSelections!.map(
-      (entry) => entry.tag === "tag" ? { ...entry, tag: "simul" } : entry
-    );
-    await expect(buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, { config }))
       .rejects.toThrow(/doesn't support "simul" team mode yet/);
   });
 

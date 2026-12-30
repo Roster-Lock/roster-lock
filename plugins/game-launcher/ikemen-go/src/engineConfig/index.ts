@@ -4,20 +4,15 @@ import {
 } from "../pieceTypes";
 import { syncSha256FromJSON } from "../hash";
 import { gameConfigSchema } from "./gameConfigSchema";
+import { IKEMEN_SUGGESTED_SELECTIONS } from "./suggestedSelections";
+
+export { IKEMEN_SUGGESTED_SELECTIONS };
 
 // The pieceDefinitions this plugin needs a roster's engine config to match,
-// exactly (see engineSha below) - not just "character" and "stage" existing,
-// but declaring the same defName path variable and the same asset shape.
-//
-// This is the thing general-plan.md calls comparing "the Game Launcher's Engine
-// Sha with the Roster Config Engine Sha": before a room can be created, the
-// roster's engine.pieceDefinitions has to be byte-identical to this, or
-// buildArgs.ts's assumptions (a single <defName>.def, and everything Ikemen
-// needs actually downloaded alongside it) don't hold.
-//
-// It's scoped to pieceDefinitions only - not engine.name/version (cosmetic,
-// roster-author-chosen) or engine.officialSelections (roster-specific: a
-// modded roster adding a "5v5" mode shouldn't stop matching this plugin).
+// exactly (part of engineSha, below) - not just "character" and "stage"
+// existing, but declaring the same defName path variable and the same asset
+// shape, or buildArgs.ts's assumptions (a single <defName>.def, and
+// everything Ikemen needs actually downloaded alongside it) don't hold.
 //
 // Deliberately kept in lockstep with examples/mugen/roster-locks/build-draft.sh
 // by a test (test/engineConfig.test.ts) rather than by the build script
@@ -91,20 +86,24 @@ export const IKEMEN_ENGINE_PIECE_DEFINITIONS: RosterLockEngineConfig["pieceDefin
   },
 };
 
-export const IKEMEN_ENGINE_SHA = syncSha256FromJSON(IKEMEN_ENGINE_PIECE_DEFINITIONS);
-
-// The whole engine section an Ikemen roster lock starts from - what a config
-// editor (or anyone writing a lock by hand) can copy in as-is. Everything a
-// roster author may change is still theirs to change: name/version are
-// cosmetic. Only pieceDefinitions is held to this exactly (engineSha);
-// gameConfigSchema isn't part of engineSha, and the lock's own gameConfig (the
-// author's match settings, outside the engine section) is checked against this
-// plugin's gameConfigSchema, never the lock's copy.
-// officialSelections isn't here at all - it lists the hashes of the
-// roster's own selection configs, so it can only come from the roster.
-export const IKEMEN_ENGINE_CONFIG: Omit<RosterLockEngineConfig, "officialSelections"> = {
+// The whole engine section an Ikemen roster lock carries - what a config
+// editor (or anyone writing a lock by hand) copies in as-is, and has to keep
+// as-is: engineSha (below) is a hash of all of it. What a roster author
+// decides lives outside the engine section: the lock's gameConfig (checked
+// against this plugin's gameConfigSchema) and its selection config (checked by
+// this plugin's own rules, never by whether it matches a suggestion).
+export const IKEMEN_ENGINE_CONFIG: RosterLockEngineConfig = {
   name: "ikemen-go",
   version: "1.0.0",
   pieceDefinitions: IKEMEN_ENGINE_PIECE_DEFINITIONS,
   gameConfigSchema,
+  suggestedSelections: IKEMEN_SUGGESTED_SELECTIONS,
 };
+
+// The "Engine Sha": a hash of the whole engine section above, so a roster
+// lock runs on this plugin only when its engine section is exactly
+// IKEMEN_ENGINE_CONFIG - name, version, pieceDefinitions, gameConfigSchema
+// and suggestedSelections alike. package.json's "roster-lock".engineSha has
+// to be updated by hand alongside it (test/engineConfig.test.ts checks).
+export const IKEMEN_ENGINE_SHA = syncSha256FromJSON(IKEMEN_ENGINE_CONFIG);
+

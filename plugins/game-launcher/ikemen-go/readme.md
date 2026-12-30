@@ -214,12 +214,12 @@ else that loads the lock all check it.
 The lock's `gameConfig` is authoritative: every match on that lock uses it, exactly as written.
 All three settings are required, so a `gameConfig` missing one is refused. Only a lock with
 neither (no `engine.gameConfigSchema`, so no `gameConfig`) runs on this plugin's defaults.
-`IKEMEN_ENGINE_CONFIG` (from `./engine-config`) is the whole engine section a new lock can
-start from: name, version, `pieceDefinitions` and `gameConfigSchema`, everything but the
-roster's own `officialSelections`.
+`IKEMEN_ENGINE_CONFIG` (from `./engine-config`) is the whole engine section a lock carries:
+name, version, `pieceDefinitions`, `gameConfigSchema` and `suggestedSelections` (see below).
+`engineSha` is a sha256 of all of it, so a room is only created for a lock whose engine section
+is exactly that - change any of it and the lock no longer matches this plugin.
 On top of that, this plugin checks `gameConfig` against its own schema, not just the lock's
-`engine.gameConfigSchema`, so a lock can't loosen a rule or add a setting by editing its copy.
-`engine.gameConfigSchema` isn't part of `engineSha`.
+`engine.gameConfigSchema`, so the check doesn't depend on the lock's copy at all.
 
 So the room has nothing left to decide. `GameLauncherPlugin.gameConfigSchema` is an empty
 object schema, `StartGameArgs["gameConfig"]` is never read, and `validateGameConfig`
@@ -237,27 +237,37 @@ This plugin supports three of Ikemen's four team modes: `single` (1 character), 
 (up to 4), and `turns` (up to 4). **`simul` is rejected outright**, not just unimplemented
 - it needs more than one human player per side, and this plugin only ever drives exactly
 2 sides, one player each (`buildArgs.ts`'s 2-side requirement). A `gameConfig.teamMode`
-of `"simul"`, or a selection config officially tagged `"simul"`, both fail with
-an explicit error naming the reason, rather than being silently downgraded or guessed
-around - see `selectionValidation.ts`'s `assertSupportedTeamMode`.
+of `"simul"` fails with an explicit error naming the reason, rather than being silently
+downgraded or guessed around - see `selectionValidation.ts`'s `assertSupportedTeamMode`.
 
-The mode is `gameConfig.teamMode`, which every lock has to set. An Ikemen
-engine config is also expected to publish one selection config per supported team mode
-and register each one in `engine.officialSelections` tagged with **Ikemen's own TeamMode
-name**. This plugin hashes the room's `selection` (canonical JSON of that subtree alone,
-matching the config editor's `selection hash`) and looks the hash up in that list. When
-it's there, the tag has to match the lock's `teamMode`: a lock saying `tag` over a
-selection config registered as `turns` is refused, since there's no telling which one the
-author meant. An unregistered custom selection config just runs in the lock's `teamMode`.
-
-Either way the mode has to fit how many characters the selection config hands out.
-`single` requires *exactly* 1 character; `tag`/`turns` accept anywhere from 1 up to the
-4-character cap - a selection config that could hand out more characters than the mode
-allows (e.g. `single` paired with a selection config that lets someone pick 3) is
-rejected too, via `validateSelectionCount`.
+The mode is `gameConfig.teamMode`, which every lock has to set, and it has to fit how many
+characters the selection config hands out. `single` requires *exactly* 1 character;
+`tag`/`turns` accept anywhere from 1 up to the 4-character cap - a selection config that
+could hand out more characters than the mode allows (e.g. `single` paired with a selection
+config that lets someone pick 3) is rejected, via `validateSelectionCount`. That's the only
+link between the two: nothing ties a selection config to a mode by name.
 
 `teamMode` applies to both sides (Ikemen's `-tmode1`/`-tmode2` don't have to
 match, but this plugin doesn't yet expose per-side config).
+
+## Suggested selections
+
+`IKEMEN_ENGINE_CONFIG.suggestedSelections` (`src/engineConfig/suggestedSelections.ts`) is
+the set of ready-made selection configs a roster author can start from, instead of working
+out the config's shape by hand:
+
+| piece type | title | config |
+|---|---|---|
+| `character` | `Single` | exactly 1 pick - for `teamMode: "single"` |
+| `character` | `Team of 2` / `3` / `4` | exactly that many picks - for `tag` or `turns` |
+| `stage` | `Vote` | 1 unique pick, merged by `democracy-random.js` (most-picked wins, ties random) |
+
+Applying one (the config editor GUI's piece selection page, or
+`selection apply-suggestion <pieceType> <title>` in the CLI) copies its config into the
+lock and merges its scripts into `selection.scriptDictionary`. After that it's an ordinary
+config: this plugin validates the lock's selection by the rules above, never by whether it
+matches a suggestion - a lock's copy of the suggestions is only as trustworthy as whoever
+wrote the lock.
 
 See `examples/mugen/roster-locks/build-draft.sh` for a worked example that builds a selection
 config for each supported mode.

@@ -10,7 +10,6 @@
 // gameConfig is a handful of fields checked once per room-create, not a hot loop.
 import { Validator } from "@cfworker/json-schema";
 import { Count, RosterLockV1Config } from "@roster-lock/types";
-import { createShaFromJSON } from "@roster-lock/utils";
 import { CHARACTER_PIECE_TYPE, MOTIF_PIECE_TYPE } from "./pieceTypes";
 import { gameConfigSchema } from "./engineConfig/gameConfigSchema";
 import {
@@ -22,23 +21,6 @@ export {
   IkemenGameConfig, IkemenRoomConfig, IkemenTeamMode, SUPPORTED_TEAM_MODES, TEAM_MODE_SELECTION_COUNTS,
   assertSupportedTeamMode,
 };
-
-// An Ikemen engine config is expected to publish one selection config per team mode - the room
-// everyone joined already agreed on one of those, so the mode follows from it rather than being a
-// separate setting that can disagree with how many characters people actually picked. Throws if
-// the matched tag is "simul" (assertSupportedTeamMode) - a config that's officially registered for
-// an unsupported mode should say so loudly, not fall through to a guess.
-export async function resolveOfficialTeamMode(
-  rosterConfig: RosterLockV1Config
-): Promise<IkemenTeamMode | undefined> {
-  const official = rosterConfig.engine.officialSelections;
-  if (!official || official.length === 0) return undefined;
-  const hash = await createShaFromJSON(rosterConfig.selection);
-  const tag = official.find((entry) => entry.hash === hash)?.tag;
-  if (tag === undefined || !isEngineTeamMode(tag)) return undefined;
-  assertSupportedTeamMode(tag);
-  return tag;
-}
 
 function describeCount(count: Count): string {
   if (count === "*") return "unlimited";
@@ -144,17 +126,10 @@ export function validateMotifCount(rosterConfig: RosterLockV1Config): Array<stri
   ];
 }
 
-export function teamModeMismatch(teamMode: IkemenTeamMode, officialTeamMode: IkemenTeamMode): string {
-  return (
-    `${settingPath("teamMode")} is "${teamMode}", but this roster's selection config is ` +
-    `registered in engine.officialSelections as "${officialTeamMode}"`
-  );
-}
-
 // Reports every problem with a proposed room before it's even created: the room's own gameConfig
 // (which must be empty - the lock's gameConfig decides everything), the lock's
-// gameConfig against this plugin's schema, the motif count, the lock's teamMode
-// against the selection config's official tag, and the selection count for that mode. Never
+// gameConfig against this plugin's schema, the motif count, and the character selection count
+// for the lock's teamMode. Never
 // throws - this is a "report problems" call for a client or matchmaker to render, not a hard-fail
 // one (see buildArgs.ts for the throwing equivalent used at match-start).
 export async function validateGameConfig(
@@ -186,18 +161,8 @@ export async function validateGameConfig(
     problems.push(...validateLockGameConfig(rosterConfig));
   }
 
-  let officialTeamMode: IkemenTeamMode | undefined;
-  try {
-    officialTeamMode = await resolveOfficialTeamMode(rosterConfig);
-  } catch (e) {
-    problems.push((e as Error).message);
-  }
   // Nothing more to say about a team mode that's already been reported as wrong.
   if (!teamModeValid) return dedupe(problems);
-
-  if (officialTeamMode !== undefined && officialTeamMode !== teamMode) {
-    problems.push(teamModeMismatch(teamMode, officialTeamMode));
-  }
 
   const characterSelection = rosterConfig.selection.piece[CHARACTER_PIECE_TYPE];
   if (characterSelection?.type === "normal") {
@@ -207,7 +172,7 @@ export async function validateGameConfig(
   return dedupe(problems);
 }
 
-// The "simul" reason can come from both the lock's teamMode and the selection config's tag.
+// The schema check and the "simul" check can both report the same teamMode problem.
 function dedupe(problems: Array<string>): Array<string> {
   return [...new Set(problems)];
 }

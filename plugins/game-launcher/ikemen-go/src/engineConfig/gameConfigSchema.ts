@@ -22,8 +22,8 @@ export const gameConfigSchema: JSONSchemaType<IkemenGameConfig> = {
       enum: SUPPORTED_TEAM_MODES,
       default: "single",
       description:
-        "Applies to both sides. Has to match the selection config's tag in " +
-        "engine.officialSelections, when it has one.",
+        "Applies to both sides. The character selection config has to fit it: exactly 1 " +
+        "character for single, 1-4 for tag and turns.",
     },
     roundTime: {
       type: "integer",

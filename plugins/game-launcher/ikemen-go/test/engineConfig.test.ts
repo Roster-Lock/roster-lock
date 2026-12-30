@@ -7,6 +7,8 @@ import {
 } from "../src/engineConfig";
 import { syncSha256FromJSON } from "../src/hash";
 import { gameConfigSchema } from "../src/engineConfig/gameConfigSchema";
+import { DEMOCRACY_RANDOM_SCRIPT, IKEMEN_SUGGESTED_SELECTIONS } from "../src/engineConfig/suggestedSelections";
+import { TEAM_MODE_SELECTION_COUNTS, validateSelectionCount } from "../src/selectionValidation";
 
 // examples/mugen/roster-locks is built by examples/mugen/build-draft.sh, which
 // drives config-editor-cli's CLI surface piece-by-piece rather than importing
@@ -31,8 +33,9 @@ describe("IKEMEN_ENGINE_PIECE_DEFINITIONS", () => {
     expect(IKEMEN_ENGINE_PIECE_DEFINITIONS).toEqual(mugenLock.engine.pieceDefinitions);
   });
 
-  it("is what engineSha is computed from - matches the mugen example's own hash", () => {
-    expect(IKEMEN_ENGINE_SHA).toBe(syncSha256FromJSON(mugenLock.engine.pieceDefinitions));
+  it("is part of what engineSha covers - the mugen example's whole engine section hashes to it", () => {
+    expect(IKEMEN_ENGINE_SHA).toBe(syncSha256FromJSON(mugenLock.engine));
+    expect(IKEMEN_ENGINE_SHA).toBe(syncSha256FromJSON(IKEMEN_ENGINE_CONFIG));
   });
 
   it("is a real sha256 hex digest", () => {
@@ -65,15 +68,41 @@ describe("gameConfigSchema", () => {
 });
 
 describe("IKEMEN_ENGINE_CONFIG", () => {
-  // Everything but officialSelections (the roster's own).
   it("is the mugen example's engine section", () => {
-    const { officialSelections: _roster, ...engine } = mugenLock.engine;
-    expect(IKEMEN_ENGINE_CONFIG).toEqual(engine);
+    expect(IKEMEN_ENGINE_CONFIG).toEqual(mugenLock.engine);
   });
 
   it("has schema defaults the plugin itself accepts", async () => {
     const { validateLockGameConfig, gameConfigDefaults } = await import("../src/selectionValidation");
     const gameConfig = gameConfigDefaults(IKEMEN_ENGINE_CONFIG.gameConfigSchema) as RosterLockV1Config["gameConfig"];
     expect(validateLockGameConfig({ ...mugenLock, gameConfig })).toEqual([]);
+  });
+});
+
+describe("IKEMEN_SUGGESTED_SELECTIONS", () => {
+  // build-draft.sh installs the stage suggestion's script from the example's own copy.
+  it("ships the example's democracy-random.js byte for byte", () => {
+    const installed = readFileSync(
+      join(__dirname, "../../../../examples/mugen/roster-locks/selection-scripts/democracy-random.js"), "utf-8"
+    );
+    expect(DEMOCRACY_RANDOM_SCRIPT).toBe(installed);
+  });
+
+  it("only suggests character counts some supported team mode accepts", () => {
+    for(const [title, { config }] of Object.entries(IKEMEN_SUGGESTED_SELECTIONS.character)){
+      const fits = Object.keys(TEAM_MODE_SELECTION_COUNTS).some((mode) => (
+        validateSelectionCount(mode as keyof typeof TEAM_MODE_SELECTION_COUNTS, config.validation.count).length === 0
+      ));
+      expect(fits, title).toBe(true);
+    }
+  });
+
+  it("is in every published example lock", () => {
+    for(const mode of ["single", "tag", "turns"]){
+      const lock: RosterLockV1Config = JSON.parse(readFileSync(
+        join(__dirname, `../../../../examples/mugen/roster-locks/mugen-${mode}.roster-lock.json`), "utf-8"
+      ));
+      expect(lock.engine.suggestedSelections, mode).toEqual(IKEMEN_SUGGESTED_SELECTIONS);
+    }
   });
 });

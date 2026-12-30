@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { RosterLockV1Config } from "@roster-lock/types";
 import {
-  assertSupportedTeamMode, resolveOfficialTeamMode, validateSelectionCount, validateGameConfig,
+  assertSupportedTeamMode, validateSelectionCount, validateGameConfig,
   resolveGameConfig,
 } from "../src/selectionValidation";
 
@@ -23,16 +23,6 @@ function withLockGameConfig(lock: RosterLockV1Config, settings: Record<string, u
   return copy;
 }
 
-// The tag lock with its selection config re-registered in engine.officialSelections as "simul" -
-// there's no published simul lock, since ikemen-go doesn't support the mode.
-function simulTaggedLock(): RosterLockV1Config {
-  const lock = loadLock("tag");
-  lock.engine.officialSelections = lock.engine.officialSelections!.map(
-    (entry) => entry.tag === "tag" ? { ...entry, tag: "simul" } : entry
-  );
-  return lock;
-}
-
 describe("assertSupportedTeamMode", () => {
   it("passes single/tag/turns through without throwing", () => {
     for(const mode of ["single", "tag", "turns"]) expect(() => assertSupportedTeamMode(mode)).not.toThrow();
@@ -44,24 +34,6 @@ describe("assertSupportedTeamMode", () => {
 
   it("rejects anything that isn't an Ikemen team mode at all", () => {
     expect(() => assertSupportedTeamMode("battle-royale")).toThrow(/isn't a team mode ikemen-go recognizes/);
-  });
-});
-
-describe("resolveOfficialTeamMode", () => {
-  it("resolves a tag from engine.officialSelections", async () => {
-    await expect(resolveOfficialTeamMode(loadLock("tag"))).resolves.toBe("tag");
-    await expect(resolveOfficialTeamMode(loadLock("turns"))).resolves.toBe("turns");
-    await expect(resolveOfficialTeamMode(loadLock("single"))).resolves.toBe("single");
-  });
-
-  it("throws for a selection config officially tagged \"simul\"", async () => {
-    await expect(resolveOfficialTeamMode(simulTaggedLock())).rejects.toThrow(/doesn't support "simul"/);
-  });
-
-  it("returns undefined for an untagged custom selection config", async () => {
-    const config = JSON.parse(JSON.stringify(draftRosterConfig)) as RosterLockV1Config;
-    config.selection.piece.character.validation.count = [1, 2];
-    await expect(resolveOfficialTeamMode(config)).resolves.toBeUndefined();
   });
 });
 
@@ -103,7 +75,6 @@ describe("validateGameConfig", () => {
 
   it("flags a single + up-to-3-character selection config as incompatible", async () => {
     const config = withLockGameConfig(draftRosterConfig, { teamMode: "single" });
-    // Not one of the registered counts, so there's no official tag to disagree with as well.
     config.selection.piece.character.validation.count = [1, 3];
     const problems = await validateGameConfig({}, config);
     expect(problems).toEqual([expect.stringMatching(/"single" team mode expects exactly 1 character/)]);
@@ -126,14 +97,12 @@ describe("validateGameConfig", () => {
       .toEqual(["gameConfig.teamMode: required, but the lock doesn't set it"]);
   });
 
-  it("refuses a teamMode that disagrees with the selection config's official tag", async () => {
-    expect(await validateGameConfig({}, withLockGameConfig(loadLock("tag"), { teamMode: "turns" })))
-      .toEqual([expect.stringMatching(/gameConfig\.teamMode is "turns".*registered in engine\.officialSelections as "tag"/)]);
-  });
-
-  it("rejects a selection config officially tagged \"simul\" without throwing", async () => {
-    const problems = await validateGameConfig({}, simulTaggedLock());
-    expect(problems.some((p) => /doesn't support "simul"/.test(p))).toBe(true);
+  // Only the count matters - nothing ties a selection config to a mode by name, so the tag
+  // lock's 3 characters fit "turns" just as well.
+  it("judges teamMode by the selection config's count alone", async () => {
+    expect(await validateGameConfig({}, withLockGameConfig(loadLock("tag"), { teamMode: "turns" }))).toEqual([]);
+    expect(await validateGameConfig({}, withLockGameConfig(loadLock("tag"), { teamMode: "single" })))
+      .toEqual([expect.stringMatching(/"single" team mode expects exactly 1 character.*allows 3/)]);
   });
 
   it("checks gameConfig against the plugin's own schema, not the lock's engine.gameConfigSchema", async () => {
@@ -167,7 +136,7 @@ describe("validateGameConfig", () => {
       .toEqual([expect.stringMatching(/one motif per match.*@a\/one, @a\/two/)]);
   });
 
-  it("takes the lock's teamMode as-is for an untagged custom selection config", async () => {
+  it("takes the lock's teamMode as-is for a custom selection config", async () => {
     const config = withLockGameConfig(draftRosterConfig, { teamMode: "tag" });
     config.selection.piece.character.validation.count = [1, 2];
     expect(await validateGameConfig({}, config)).toEqual([]);

@@ -7,8 +7,8 @@ import {
   MOTIF_DEFINITION_FILE,
 } from "../pieceTypes";
 import {
-  IkemenGameConfig, IkemenRoomConfig, IkemenTeamMode, TEAM_MODE_SELECTION_COUNTS, assertSupportedTeamMode,
-  resolveGameConfig, validateLockGameConfig, validateMotifCount, teamModeMismatch,
+  IkemenGameConfig, IkemenRoomConfig, TEAM_MODE_SELECTION_COUNTS, assertSupportedTeamMode,
+  resolveGameConfig, validateLockGameConfig, validateMotifCount,
 } from "../selectionValidation";
 
 export { IkemenGameConfig, IkemenRoomConfig };
@@ -61,7 +61,6 @@ export function sortedPlayerIds(args: StartGameArgs<IkemenRoomConfig>): Array<Pl
 export function buildIkemenArgs(
   netplay: IkemenNetplay,
   args: StartGameArgs<IkemenRoomConfig>,
-  officialTeamMode: IkemenTeamMode | undefined,
   logPath: string,
 ): Array<string> {
   // The lock's gameConfig is authoritative - args.gameConfig (the room's) is never read.
@@ -74,13 +73,8 @@ export function buildIkemenArgs(
   if(lockProblems.length > 0){
     throw new Error(`ikemen-go can't run this roster's gameConfig: ${lockProblems.join("; ")}`);
   }
-  // Applies to both sides equally. The selection config's official tag, when it has one, has to
-  // agree - a lock saying "tag" over a selection config registered as "turns" is a mistake in the
-  // lock, and there's no telling which of the two the author meant.
+  // Applies to both sides equally.
   const { teamMode } = gameConfig;
-  if(officialTeamMode !== undefined && officialTeamMode !== teamMode){
-    throw new Error(teamModeMismatch(teamMode, officialTeamMode));
-  }
 
   // No forced -windowed/-width/-height here - Ikemen's own save/config.ini (Fullscreen/
   // WindowWidth/WindowHeight) already controls this per-install, and a previous "just hardcode

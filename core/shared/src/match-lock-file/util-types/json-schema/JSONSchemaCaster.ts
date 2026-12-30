@@ -47,9 +47,17 @@ export class JSONSchemaCaster<T> {
     // (e.g. engine.pieceDefinitions) rather than just the current node.
     // nestedErrors: without it, anyOf (used by nullable()) collapses a
     // failing branch's specific error messages (e.g. a custom keyword's
-    // "Duplicate official selection hash X") into a generic "is not any
+    // "script x is not in the suggestion's own scriptDictionary") into a generic "is not any
     // of [...]" message instead of surfacing them.
-    const options: OptionsWithRootData<unknown> = { rootData: input, nestedErrors: true };
+    // base: an absolute URI for the schema, so local $refs ("#/$defs/...")
+    // resolve against it. Without one jsonschema resolves them against
+    // "/undefined" and then parses that relative to the opaque
+    // "thismessage::/" - which Node's URL parser accepts but browsers
+    // reject ("Invalid URL"), so every draft failed to load in the PWA. It's
+    // only an identifier: nothing is ever fetched from it.
+    const options: OptionsWithRootData<unknown> = {
+      rootData: input, nestedErrors: true, base: "https://schemas.roster-lock.invalid/lock",
+    };
     const result = validator.validate(input, this.schema as object, options);
     if(!result.valid){
       throw result.errors;

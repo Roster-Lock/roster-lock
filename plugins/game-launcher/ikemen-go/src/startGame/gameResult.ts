@@ -1,5 +1,5 @@
 import { StartGameArgs, WinnersResult, GAME_RESULT_KINDS } from "@roster-lock/types";
-import { IkemenGameConfig } from "../selectionValidation";
+import { IkemenRoomConfig } from "../selectionValidation";
 import { sortedPlayerIds } from "./buildArgs";
 import { handleLog } from "./handle-log";
 
@@ -12,7 +12,7 @@ import { handleLog } from "./handle-log";
 // piece-selection-sort plugin already treats gameEnded never firing as "not
 // counted", the correct conservative default here.
 export async function resolveGameEndedResult(
-  logFile: string, args: StartGameArgs<IkemenGameConfig>
+  logFile: string, args: StartGameArgs<IkemenRoomConfig>
 ): Promise<WinnersResult | undefined> {
   const parsed = await handleLog(logFile) as { WinSide?: unknown } | null;
   const winSide = parsed?.WinSide;

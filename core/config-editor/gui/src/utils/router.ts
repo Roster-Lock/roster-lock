@@ -48,9 +48,10 @@ export function startsWith(testPath: string, prefix: string){
 
 export function replaceParams(pathname: string, params: Record<string, undefined | string>){
   if(!pathname) throw new Error("Path is required");
-  if(!params || Object.keys(params).length === 0){
-    throw new Error("replaceParams not necessary with no params");
-  }
+  // A route without params (e.g. Available Scripts) hands over {} - there's
+  // nothing to replace, and throwing here blanked every page whose legend
+  // links through this.
+  if(!params || Object.keys(params).length === 0) return pathname;
   const endsWithSlash = pathname.at(-1) === "/";
   if(!endsWithSlash) pathname += "/";
 

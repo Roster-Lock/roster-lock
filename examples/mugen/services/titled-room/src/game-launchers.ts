@@ -2,19 +2,18 @@ import { createShaFromJSON, SIGNATURE, SymmetricSignatureKey } from "@roster-loc
 import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 import { RosterLockV1Config, RoomCoordinator, RoomMachine } from "@roster-lock/types";
 import { validateGameConfig } from "@roster-lock/game-launcher-ikemen-go/selection-validation";
-import ikemenPackageJson from "@roster-lock/game-launcher-ikemen-go/package.json";
+import { IKEMEN_ENGINE_CONFIG } from "@roster-lock/game-launcher-ikemen-go/engine-config";
 import { Env } from "./types";
 
-// Read off the published package.json rather than imported from
-// src/engineConfig.ts (which computes it via node:crypto synchronously - see
-// that file's own comment): this project's tsconfig deliberately restricts
-// `types` to @cloudflare/workers-types only, to catch exactly this kind of
-// accidental Node-only dependency creeping into a Worker's type-checked
-// surface - selection-validation.ts is written Node-free for the same
-// reason, engineConfig.ts isn't. A plain JSON import has no such concern,
-// and package.json's "roster-lock".engineSha is guarded against drifting
-// from engineConfig.ts by that plugin's own test/engineConfig.test.ts.
-const IKEMEN_ENGINE_SHA: string = ikemenPackageJson["roster-lock"].engineSha;
+// The engine config an ikemen-go roster has to carry, from the plugin itself
+// (its "./engine-config" export is Node-free, like selection-validation).
+// Comparing a roster's engine section against it is this matchmaker's job -
+// the plugin doesn't advertise a hash of its own. Hashed once, lazily: the
+// Worker's WebCrypto digest is async.
+let ikemenEngineSha: Promise<string> | undefined;
+function expectedEngineSha(): Promise<string> {
+  return ikemenEngineSha ??= createShaFromJSON(IKEMEN_ENGINE_CONFIG);
+}
 
 // This is mugen's own matchmaker (see docs/v2/ikemen-go/titled-room.md) - it
 // only ever offers one game launcher, so this is the allowlist. There's no
@@ -31,24 +30,23 @@ export async function listAllowedGameLaunchers(): Promise<Array<{ pluginName: st
 }
 
 // A room may only be created for ikemen-go, and only when the roster
-// config's own engine.pieceDefinitions actually hashes to
-// IKEMEN_ENGINE_SHA - the same "Engine Sha" comparison
-// plugins/game-launcher/ikemen-go/src/engineConfig.ts documents (a mismatch
-// means the roster's piece layout doesn't match what the plugin structurally
-// needs, e.g. a missing defName path variable).
+// config's whole engine section hashes the same as the plugin's own
+// IKEMEN_ENGINE_CONFIG (a mismatch means the roster wasn't built for the
+// plugin's engine config, e.g. a missing defName path variable or a
+// different gameConfigSchema).
 export async function assertGameLauncherAllowed(pluginName: string, rosterConfig: any): Promise<void> {
   if (pluginName !== IKEMEN_PLUGIN_NAME) {
     throw new Error(`Game launcher "${pluginName}" is not allowed on this matchmaker`);
   }
 
-  const pieceDefinitions = rosterConfig?.engine?.pieceDefinitions;
-  if (!pieceDefinitions) {
-    throw new Error("rosterConfig.engine.pieceDefinitions is required");
+  const engine = rosterConfig?.engine;
+  if (!engine || typeof engine !== "object") {
+    throw new Error("rosterConfig.engine is required");
   }
 
-  const actualSha = await createShaFromJSON(pieceDefinitions);
-  if (actualSha !== IKEMEN_ENGINE_SHA) {
-    throw new Error(`rosterConfig.engine.pieceDefinitions doesn't match "${pluginName}"'s expected engineSha`);
+  const [actualSha, expectedSha] = await Promise.all([createShaFromJSON(engine), expectedEngineSha()]);
+  if (actualSha !== expectedSha) {
+    throw new Error(`rosterConfig.engine isn't "${pluginName}"'s engine config`);
   }
 }
 

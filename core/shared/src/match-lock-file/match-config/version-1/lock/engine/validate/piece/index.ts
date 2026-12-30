@@ -4,8 +4,10 @@ type RosterLockEngineConfig = RosterLockV1Config["engine"];
 export * from "./requirements";
 export * from "./path-variables";
 export * from "./assets";
+export * from "./piece-count";
 import { validatePathVariableName, validatePathVariables } from "./path-variables";
 import { validateAsset } from "./assets";
+import { validatePieceCount } from "./piece-count";
 import {
   validatePieceInCycles, validatePieceRequirementList, validatePieceRequirementIsResolved
 } from "./requirements";
@@ -18,6 +20,7 @@ export function validatePieceDefinition(
   for(const requiredPieceType of definition.requires){
     validatePieceRequirementIsResolved(requiredPieceType, engine);
   }
+  validatePieceCount(definition);
   validatePathVariables(definition.pathVariables);
   for(const variable of definition.pathVariables){
     validatePathVariableName(variable);

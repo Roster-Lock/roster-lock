@@ -52,7 +52,6 @@ module.exports.default = {
   async canSupport(target) {
     return target.platform === "linux" ? { supported: true } : { supported: false, reason: "linux only" };
   },
-  engineSha: "test-sha",
   gameConfigSchema: {},
   localConfigSchema: {},
   async getLocalVersion(binaryLocation) {

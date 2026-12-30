@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-launcher-ikemen-go",
-  "version": "2.0.4",
+  "version": "2.3.0",
   "description": "Runs Ikemen GO matches via its Quick-VS command line, driven by a roster-lock selection",
   "repository": {
     "type": "git",
@@ -22,8 +22,8 @@
       "default": "./dist/selectionValidation.js"
     },
     "./engine-config": {
-      "types": "./src/engineConfig.ts",
-      "default": "./dist/engineConfig.js"
+      "types": "./src/engineConfig/index.ts",
+      "default": "./dist/engineConfig/index.js"
     },
     "./release": {
       "types": "./src/release.ts",
@@ -33,8 +33,7 @@
   },
   "roster-lock": {
     "pluginType": "game-launcher",
-    "priority": 0,
-    "engineSha": "cb2badbe0d7f9b9f52e18b52239a18aaafdad9405472e6108ec1bf1eb27f9f25"
+    "priority": 0
   },
   "publishConfig": {
     "access": "public"

@@ -86,6 +86,7 @@ function PieceDefinitionCreator(
 }
 
 import { SelectionStrategyInput } from "./SelectionStrategyInput";
+import { PieceCountInput } from "./PieceCountInput";
 import { RequiresInput } from "./RequiresInput";
 import { PathVariableNamesInput } from "./PathVariablesInput";
 import { AssetsInput } from "./AssetDefinition";
@@ -106,9 +107,23 @@ function PieceDefinition(
     <div className="section">
       <SelectionStrategyInput
         value={value.selectionStrategy}
-        onChange={v => onChange({ ...value, selectionStrategy: v })}
+        onChange={v => {
+          // count only means something on mandatory types (and the lock
+          // refuses it anywhere else), so switching away drops it.
+          const { count, ...rest } = value;
+          onChange(v === "mandatory" ? { ...value, selectionStrategy: v } : { ...rest, selectionStrategy: v });
+        }}
       />
     </div>
+    {value.selectionStrategy === "mandatory" && <div className="section">
+      <PieceCountInput
+        value={value.count}
+        onChange={v => {
+          const { count, ...rest } = value;
+          onChange(v === undefined ? rest : { ...rest, count: v });
+        }}
+      />
+    </div>}
     <div className="section">
       <RequiresInput
         value={value.requires}
@@ -164,7 +179,11 @@ function PieceTitleInput(
 
       setConfig({
         ...config,
-        engine: { ...config.engine, pieceDefinitions: { ...oldDefinitions, [name]: def } },
+        engine: {
+          ...config.engine,
+          pieceDefinitions: { ...oldDefinitions, [name]: def },
+          suggestedSelections: renameKey(config.engine.suggestedSelections, pieceName, name),
+        },
         rosters: { ...oldRosters, [name]: roster },
         selection: { ...config.selection, piece: { ...oldSelection, [name]: selection } }
       })
@@ -184,7 +203,11 @@ function PieceTitleInput(
       const { [pieceName]: ___, ...oldSelection } = selections;
       setConfig({
         ...config,
-        engine: { ...config.engine, pieceDefinitions: oldDefinitions },
+        engine: {
+          ...config.engine,
+          pieceDefinitions: oldDefinitions,
+          suggestedSelections: renameKey(config.engine.suggestedSelections, pieceName, undefined),
+        },
         rosters: oldRosters,
         selection: { ...config.selection, piece: oldSelection }
       })
@@ -192,3 +215,13 @@ function PieceTitleInput(
   />
 }
 
+
+// Suggestions are keyed by piece type, so they follow a rename (to: a new
+// name) or go with a delete (to: undefined).
+function renameKey<T>(
+  record: Record<string, T> | undefined, from: string, to: string | undefined,
+): Record<string, T> | undefined {
+  if(!record || !(from in record)) return record;
+  const { [from]: moved, ...rest } = record;
+  return to === undefined ? rest : { ...rest, [to]: moved };
+}

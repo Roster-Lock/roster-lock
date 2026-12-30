@@ -9,8 +9,10 @@ import {
   addAssetCommand,
   removePieceTypeCommand,
   removeAssetCommand,
-  addOfficialSelectionCommand,
+  setSuggestedSelectionCommand,
+  removeSuggestedSelectionCommand,
   engineShowCommand,
+  setGameConfigSchemaCommand,
 } from "./commands/engine";
 import {
   addPieceCommand,
@@ -27,11 +29,14 @@ import {
   runScriptCommand,
   selectionHashCommand,
   selectionShowCommand,
+  applySuggestionCommand,
+  scriptUsageCommand,
 } from "./commands/selection";
 import {
   pieceMetaSetCommand,
   pieceMetaShowCommand,
 } from "./commands/piece-meta";
+import { gameConfigSetCommand, gameConfigShowCommand } from "./commands/game-config";
 import { validateCommand } from "./commands/validate";
 import { showCommand } from "./commands/show";
 import { VERSION } from "./version";
@@ -59,7 +64,9 @@ engineCommand.addCommand(editDefinitionCommand);
 engineCommand.addCommand(addAssetCommand);
 engineCommand.addCommand(removePieceTypeCommand);
 engineCommand.addCommand(removeAssetCommand);
-engineCommand.addCommand(addOfficialSelectionCommand);
+engineCommand.addCommand(setSuggestedSelectionCommand);
+engineCommand.addCommand(removeSuggestedSelectionCommand);
+engineCommand.addCommand(setGameConfigSchemaCommand);
 engineCommand.addCommand(engineShowCommand);
 program.addCommand(engineCommand);
 
@@ -79,11 +86,19 @@ selectionCommand.addCommand(selectionSetCommand);
 selectionCommand.addCommand(runScriptCommand);
 selectionCommand.addCommand(selectionHashCommand);
 selectionCommand.addCommand(selectionShowCommand);
+selectionCommand.addCommand(applySuggestionCommand);
+selectionCommand.addCommand(scriptUsageCommand);
 program.addCommand(selectionCommand);
 
 const pieceMetaCommand = new Command("piece-meta").description("Edit the staged lock's piece meta (custom per-piece fields)");
 pieceMetaCommand.addCommand(pieceMetaSetCommand);
 pieceMetaCommand.addCommand(pieceMetaShowCommand);
 program.addCommand(pieceMetaCommand);
+
+const gameConfigCommand = new Command("game-config")
+  .description("Edit the staged lock's game config (match settings, described by engine.gameConfigSchema)");
+gameConfigCommand.addCommand(gameConfigSetCommand);
+gameConfigCommand.addCommand(gameConfigShowCommand);
+program.addCommand(gameConfigCommand);
 
 program.parse();

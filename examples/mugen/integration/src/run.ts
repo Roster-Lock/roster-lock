@@ -159,10 +159,13 @@ async function runPlayers([hostAgent, clientAgent]: Array<Agent>, urls: Record<s
   const publicRelayServerUrl = urls["relay-room"];
 
   const rosterConfig = JSON.parse(readFileSync(ROSTER_LOCK_PATH, "utf-8")) as RosterLockV1Config;
-  // One round of single (one character each), so a match is over quickly.
-  // All three are schema-required (ikemen-go's gameConfigSchema.ts); teamMode
-  // matches ROSTER_LOCK_PATH's own "single" officialSelections entry.
-  const gameConfig = { teamMode: "single", roundTime: -1, rounds: 1 };
+  // One round, so a match is over quickly. Match settings live in the lock's
+  // gameConfig (ikemen-go doesn't let a room set them), so this run
+  // plays its own variant of ROSTER_LOCK_PATH - every party sees this same
+  // edited lock, so they all agree on its hash. Single (one character each)
+  // is the lock's character selection config (the engine's "Single" suggestion).
+  rosterConfig.gameConfig = { ...rosterConfig.gameConfig, roundTime: -1, rounds: 1 };
+  const gameConfig = {};
 
   console.log("Registering and logging in both simulated players...");
   const runId = Date.now();

@@ -28,6 +28,9 @@ export class FakePluginManager implements IPluginManager {
   runUntrustedScript(): ReturnType<IPluginManager["runUntrustedScript"]>{
     throw new Error("Not Implemented");
   }
+  traceScriptImports(): ReturnType<IPluginManager["traceScriptImports"]>{
+    throw new Error("Not Implemented");
+  }
 }
 
 class FakePieceSort implements IPieceSort {

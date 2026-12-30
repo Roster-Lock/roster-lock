@@ -7,6 +7,7 @@ import { pieceMetaTT, PieceMetaEditor } from "../PieceMetaEditor";
 import { useRosterLock } from "../../Contexts/RosterLock";
 
 import { NormalSelectionInput } from "./NormalSelection";
+import { SuggestedSelections } from "./SuggestedSelections";
 import { GameControlledSelectionInput } from "./GameControlled";
 import { PreselectedSelectionInput } from "./Preselected"
 import { UnselectableSelectionInput } from "./Unselectable";
@@ -111,6 +112,10 @@ export function PieceSelectionConfig(
           </select>
         )}
       </h2>
+
+      {!isStrategyUnselectable(defintion) && (
+        <SuggestedSelections pieceType={pieceType} />
+      )}
 
       <div className="section">
         <h3>

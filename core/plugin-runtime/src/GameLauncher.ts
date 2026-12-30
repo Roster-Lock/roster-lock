@@ -131,7 +131,6 @@ export class GameLauncher implements IGameLauncher {
       supportedConnectionModes: module.supportedConnectionModes,
       support: await hostSupport(module),
       downloadable: typeof module.getBinary === "function",
-      engineSha: module.engineSha,
       gameConfigSchema: module.gameConfigSchema,
       localConfigSchema: module.localConfigSchema,
     })));

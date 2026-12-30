@@ -14,7 +14,7 @@
     "removeComments": true,
     "noImplicitAny": true
   },
-  "files": ["src/index.ts"],
+  "files": ["src/index.ts", "src/engineConfig/index.ts", "src/selectionValidation.ts", "src/release.ts"],
   "include": ["./typings", "./types"],
   "exclude": ["node_modules", "test", "**/*.spec.ts"]
 }

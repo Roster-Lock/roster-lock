@@ -51,7 +51,9 @@ function totalPlayers(room: RoomData): number {
 // and participant_count are the only columns that ever change after the
 // initial insert, so those are all ON CONFLICT actually updates.
 export async function upsertRoomIndex(db: D1Database, room: RoomData): Promise<void> {
-  const rosterConfigHash = await createShaFromJSON(room.rosterConfig?.engine?.pieceDefinitions ?? null);
+  // The whole roster config, the same hash RoomSession gives the relay as
+  // rosterConfigHash - not just its pieceDefinitions.
+  const rosterConfigHash = await createShaFromJSON(room.rosterConfig ?? null);
   await db.prepare(`
     INSERT INTO rooms (
       id, title, host_user_id, game_runner_plugin, roster_config_hash,

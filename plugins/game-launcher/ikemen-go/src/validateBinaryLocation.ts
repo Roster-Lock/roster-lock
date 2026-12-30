@@ -1,9 +1,9 @@
 import { access, constants } from "node:fs/promises";
 import { GameLauncherPlugin } from "@roster-lock/types";
 import { resolveIkemenBinary } from "./binaryLocation";
-import { IkemenGameConfig } from "./startGame/buildArgs";
+import { IkemenRoomConfig } from "./startGame/buildArgs";
 
-export const validateBinaryLocation: GameLauncherPlugin<IkemenGameConfig>["validateBinaryLocation"] = async(
+export const validateBinaryLocation: GameLauncherPlugin<IkemenRoomConfig>["validateBinaryLocation"] = async(
   binaryLocation, target
 )=>{
   const resolvedPath = resolveIkemenBinary(binaryLocation, target);

@@ -25,6 +25,7 @@ export const pieceDefinitionSchema = z.object({
   requires: z.array(z.string()),
   pathVariables: z.array(z.string()),
   assets: z.array(assetSchema),
+  count: countSchema.optional(),
 }).strict();
 
 const pieceHumanInfoSchema = z.object({
@@ -64,6 +65,14 @@ export const pieceMetaOverridesSchema = z.object({
   // optional per key, so this is the same shape as the record itself.
   values: z.record(z.string(), jsonShallowObjectSchema).optional(),
 }).strict();
+
+// Used by "engine set-game-config-schema" --json: a JSON Schema object. That
+// it's a valid schema (for an object) is checked by the lock's own caster.
+export const gameConfigSchemaInput = z.record(z.string(), z.unknown());
+
+// Used by "game-config set" --json: the lock's gameConfig values. Checked
+// against engine.gameConfigSchema by the command itself, not here.
+export const gameConfigValuesInput = z.record(z.string(), z.unknown());
 
 type SelectedPieceInput = {
   id: string,

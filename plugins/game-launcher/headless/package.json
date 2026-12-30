@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/game-launcher-headless",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Test-only game-launcher: reports a configured result immediately, with no real process - for automated testing of the game-launcher/gameEnded pipeline without a real engine binary.",
   "license": "JSON",
@@ -10,8 +10,7 @@
   "types": "./src/index.ts",
   "roster-lock": {
     "pluginType": "game-launcher",
-    "priority": 0,
-    "engineSha": "headless-no-piece-definitions"
+    "priority": 0
   },
   "scripts": {
     "build": "rimraf ./dist && tsc",

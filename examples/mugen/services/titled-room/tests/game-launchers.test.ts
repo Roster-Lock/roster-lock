@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { RosterLockV1Config } from "@roster-lock/types";
-import { IKEMEN_ENGINE_PIECE_DEFINITIONS } from "@roster-lock/game-launcher-ikemen-go/engine-config";
+import { IKEMEN_ENGINE_CONFIG } from "@roster-lock/game-launcher-ikemen-go/engine-config";
 import {
   assertGameLauncherAllowed, assertGameConfigValid, gameCoordinatorFor, relayCoordinatorFor, IKEMEN_PLUGIN_NAME,
 } from "../src/game-launchers";
@@ -23,25 +23,46 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
 describe("assertGameLauncherAllowed", () => {
   it("rejects a plugin name other than ikemen-go", async () => {
     await expect(
-      assertGameLauncherAllowed("some-other-plugin", { engine: { pieceDefinitions: IKEMEN_ENGINE_PIECE_DEFINITIONS } })
+      assertGameLauncherAllowed("some-other-plugin", { engine: IKEMEN_ENGINE_CONFIG })
     ).rejects.toThrow(/not allowed/);
   });
 
-  it("rejects when pieceDefinitions doesn't hash to ikemen-go's engineSha", async () => {
+  it("rejects when pieceDefinitions doesn't match ikemen-go's", async () => {
     const wrongPieceDefinitions = { character: { selectionStrategy: "personal", requires: [], pathVariables: [], assets: [] } };
     await expect(
-      assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: { pieceDefinitions: wrongPieceDefinitions } })
-    ).rejects.toThrow(/engineSha/);
+      assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: { ...IKEMEN_ENGINE_CONFIG, pieceDefinitions: wrongPieceDefinitions } })
+    ).rejects.toThrow(/engine config/);
   });
 
-  it("accepts ikemen-go with matching pieceDefinitions", async () => {
+  // The hash covers the whole engine section, not just pieceDefinitions.
+  it.each([
+    ["name", { name: "ikemen-go-fork" }],
+    ["version", { version: "9.9.9" }],
+    ["gameConfigSchema", { gameConfigSchema: { type: "object" } }],
+    ["suggestedSelections", { suggestedSelections: {} }],
+  ])("rejects a changed %s", async (_field, change) => {
     await expect(
-      assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: { pieceDefinitions: IKEMEN_ENGINE_PIECE_DEFINITIONS } })
+      assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: { ...IKEMEN_ENGINE_CONFIG, ...change } })
+    ).rejects.toThrow(/engine config/);
+  });
+
+  it("accepts ikemen-go's own engine config", async () => {
+    await expect(
+      assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: IKEMEN_ENGINE_CONFIG })
     ).resolves.toBeUndefined();
   });
 
-  it("rejects a rosterConfig missing engine.pieceDefinitions", async () => {
-    await expect(assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, {})).rejects.toThrow(/pieceDefinitions/);
+  it("accepts the published example locks", async () => {
+    for(const mode of ["single", "tag", "turns"]){
+      const lock = JSON.parse(readFileSync(
+        join(__dirname, `../../../roster-locks/mugen-${mode}.roster-lock.json`), "utf-8"
+      ));
+      await expect(assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, lock), mode).resolves.toBeUndefined();
+    }
+  });
+
+  it("rejects a rosterConfig missing engine", async () => {
+    await expect(assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, {})).rejects.toThrow(/engine is required/);
   });
 });
 
@@ -54,24 +75,33 @@ function loadLock(mode: string): RosterLockV1Config {
 }
 
 describe("assertGameConfigValid", () => {
-  const validGameConfig = { teamMode: "single", roundTime: -1, rounds: 3 };
+  // ikemen-go takes every match setting from the lock's gameConfig, so a room's own
+  // gameConfig is always empty.
+  function withLockGameConfig(lock: RosterLockV1Config, settings: Record<string, unknown>){
+    lock.gameConfig = { ...lock.gameConfig, ...settings } as never;
+    return lock;
+  }
 
   it("rejects a teamMode/selection-config mismatch via the plugin's real validator", async () => {
     await expect(
-      assertGameConfigValid(IKEMEN_PLUGIN_NAME, { ...validGameConfig, teamMode: "single" }, loadLock("tag"))
+      assertGameConfigValid(IKEMEN_PLUGIN_NAME, {}, withLockGameConfig(loadLock("tag"), { teamMode: "single" }))
     ).rejects.toThrow(/"single" team mode expects exactly 1 character/);
   });
 
-  it("accepts a compatible gameConfig/rosterConfig pairing", async () => {
-    await expect(
-      assertGameConfigValid(IKEMEN_PLUGIN_NAME, validGameConfig, loadLock("single"))
-    ).resolves.toBeUndefined();
+  it("accepts the published locks with an empty room gameConfig", async () => {
+    await expect(assertGameConfigValid(IKEMEN_PLUGIN_NAME, {}, loadLock("single"))).resolves.toBeUndefined();
   });
 
-  it("rejects an explicit \"simul\" override the same way the client-side check would", async () => {
+  it("rejects a room trying to set match settings - the lock decides", async () => {
     await expect(
-      assertGameConfigValid(IKEMEN_PLUGIN_NAME, { ...validGameConfig, teamMode: "simul" }, loadLock("tag"))
-    ).rejects.toThrow(/teamMode/);
+      assertGameConfigValid(IKEMEN_PLUGIN_NAME, { rounds: 1 }, loadLock("single"))
+    ).rejects.toThrow(/a room can't set them/);
+  });
+
+  it("rejects \"simul\" pinned in the lock the same way the client-side check would", async () => {
+    await expect(
+      assertGameConfigValid(IKEMEN_PLUGIN_NAME, {}, withLockGameConfig(loadLock("tag"), { teamMode: "simul" }))
+    ).rejects.toThrow(/doesn't support "simul" team mode yet/);
   });
 
   it("passes through unchecked for a plugin name other than ikemen-go", async () => {

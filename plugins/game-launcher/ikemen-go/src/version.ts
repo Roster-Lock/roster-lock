@@ -4,7 +4,7 @@ import {
   readBinaryText, parseGoBuildInfo, findInjectedVersions, versionFromLdflags, GoBuildInfo
 } from "./goBuildInfo";
 import { resolveIkemenBinary } from "./binaryLocation";
-import { IkemenGameConfig } from "./startGame/buildArgs";
+import { IkemenRoomConfig } from "./startGame/buildArgs";
 import { REPO_API, getJSON, releaseCommit, fetchLatestStableRelease } from "./release";
 
 // Moved to ./release (fetch-only, so it also runs outside Node - e.g. a
@@ -12,7 +12,7 @@ import { REPO_API, getJSON, releaseCommit, fetchLatestStableRelease } from "./re
 export { fetchLatestStableRelease };
 
 // Tied to the plugin type rather than redeclared, so the two can't drift.
-export type IkemenVersion = Awaited<ReturnType<GameLauncherPlugin<IkemenGameConfig>["getLocalVersion"]>>;
+export type IkemenVersion = Awaited<ReturnType<GameLauncherPlugin<IkemenRoomConfig>["getLocalVersion"]>>;
 
 // The two halves answer different questions, and both are needed:
 //

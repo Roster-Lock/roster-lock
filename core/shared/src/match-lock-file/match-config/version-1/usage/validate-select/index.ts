@@ -40,10 +40,18 @@ export async function runSelection(
   ])=>{
     // Skip on demand pieces
     if(pieceConfig.selectionStrategy === "on demand") return;
+    // Mandatory pieces aren't picked by anyone - every machine downloads the
+    // whole roster for that type, so it's in the final selection (and so in
+    // handleDownloads) as a shared selection of every piece, in roster order.
     if(pieceConfig.selectionStrategy === "mandatory"){
-      if(!config.rosters[pieceType]){
+      const roster = config.rosters[pieceType];
+      if(!roster){
         throw new Error(`Missing roster for mandatory piece ${pieceType}`);
       }
+      finalSelection[pieceType] = {
+        type: "shared",
+        value: roster.map((piece)=>resolveMandatoryPiece(config, pieceType, piece.id)),
+      };
       return;
     }
 
@@ -96,3 +104,26 @@ export async function runSelection(
   return finalSelection;
 }
 
+
+// A mandatory piece's own required pieces are what its roster entry expects -
+// nobody's around to choose a "selectable" one, so those stay empty.
+function resolveMandatoryPiece(
+  config: RosterLockV1Config, pieceType: PieceType, pieceId: string
+): SelectedPiece {
+  const piece = config.rosters[pieceType]?.find((p)=>p.id === pieceId);
+  if(!piece){
+    throw new Error(`Piece ${pieceId} is not in the ${pieceType} roster`);
+  }
+  const selected: SelectedPiece = { id: pieceId, required: {} };
+  for(const requiredType of config.engine.pieceDefinitions[pieceType].requires){
+    const requirement = piece.requiredPieces[requiredType];
+    if(!requirement){
+      throw new Error(`Piece ${pieceId} is missing required piece type ${requiredType}`);
+    }
+    selected.required[requiredType] = {
+      mandatory: requirement.expected.map((id)=>resolveMandatoryPiece(config, requiredType, id)),
+      selectable: [],
+    };
+  }
+  return selected;
+}

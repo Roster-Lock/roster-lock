@@ -75,7 +75,6 @@ export const PLUGIN_TYPE_SCHEMAS = {
       z.string(), connectionMode,
       "should be a record of coordinator type to connection mode",
     ),
-    engineSha: z.string(),
     gameConfigSchema: setValue("use {} if the game takes no shared config"),
     localConfigSchema: setValue("use {} if the game takes no per-machine config"),
     getLocalVersion: zodFn(),

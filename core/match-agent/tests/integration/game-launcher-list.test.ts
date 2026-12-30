@@ -26,7 +26,7 @@ describe("GET /v1/game-launcher/available", () => {
     expect(await res.json()).toEqual([]);
   });
 
-  it("lists an installed game-launcher plugin with its connection/schema/engineSha metadata", async () => {
+  it("lists an installed game-launcher plugin with its connection/schema metadata", async () => {
     // "private": true on ikemen-go's package.json means it can't be resolved
     // via npm - installPlugin takes a local folder path directly instead
     // (arborist installs it same as `npm install <path>`), which is how this
@@ -55,10 +55,9 @@ describe("GET /v1/game-launcher/available", () => {
       userArgs: { type: "object", properties: { hostPort: expect.any(Object), hostPreference: expect.any(Object) } },
       defaultArgs: { hostPort: 7000, hostPreference: "Willing to Host" },
     });
-    // A real sha256 hex digest, not a placeholder - proves engineSha survived
-    // the plugin's own module boundary (install -> import -> JSON response),
-    // not just that the field exists.
-    expect(runner.engineSha).toMatch(/^[0-9a-f]{64}$/);
+    // Comparing a roster's engine section to the plugin's is the matchmaker's
+    // job, not something a launcher advertises.
+    expect(runner).not.toHaveProperty("engineSha");
     expect(runner.gameConfigSchema).toMatchObject({ type: "object" });
     expect(runner.localConfigSchema).toEqual({});
   });

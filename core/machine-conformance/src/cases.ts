@@ -231,6 +231,25 @@ export const SELECTION_CASES: Array<{
     ]),
   },
   {
+    name: "mandatory piece type: every machine gets the whole roster, requirements resolved",
+    config: (() => {
+      const lock = makeLock();
+      lock.engine.pieceDefinitions["motif"] = {
+        selectionStrategy: "mandatory", requires: ["weapon"], pathVariables: [], assets: [],
+      };
+      lock.rosters["motif"] = [
+        rosterPiece("classic", { weapon: { expected: ["bow"], selectable: false } }),
+        rosterPiece("modern", { weapon: { expected: [], selectable: false } }),
+      ];
+      lock.selection.piece["motif"] = { type: "unselectable" };
+      return lock;
+    })(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("mountain")] }, SEED_B],
+    ]),
+  },
+  {
     name: "optional selectable weapon",
     config: makeLock(),
     userInputs: inputs([

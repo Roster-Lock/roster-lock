@@ -51,7 +51,18 @@ export const rosterLockPiece: JSONSchemaType<RosterLockPiece> = {
 };
 
 
-import { validateAllEnginePiecesDefined, validatePieceInEngine } from "../validate";
+import { validateAllEnginePiecesDefined, validatePieceInEngine, validateRosterPieceCount } from "../validate";
+const rostersPieceCountSchemaValidator = defineKeyword({
+  keyword: "rostersPieceCount",
+  type: "object",
+  validate: function (rosters: RosterLockV1Config["rosters"], { engine }: RosterLockV1Config){
+    for(const [pieceType, pieceList] of Object.entries(rosters)){
+      const definition = engine.pieceDefinitions[pieceType];
+      if(definition) validateRosterPieceCount(pieceType, pieceList, definition);
+    }
+  }
+});
+
 const allPieceTypesInEngineSchemaValidator = defineKeyword({
   keyword: "allEnginePieceTypesInRoster",
   type: "object",
@@ -63,6 +74,7 @@ const allPieceTypesInEngineSchemaValidator = defineKeyword({
 export const rostersSchema: JSONSchemaType<RosterLockV1Config["rosters"]> = {
   type: "object",
   [allPieceTypesInEngineSchemaValidator.keyword]: true,
+  [rostersPieceCountSchemaValidator.keyword]: true,
   required: [],
   additionalProperties: {
     type: "array",
@@ -101,4 +113,5 @@ export const rosterKeywords = [
   // Defined Here
   allPieceTypesInEngineSchemaValidator,
   pieceTypeInEngineSchemaValidator,
+  rostersPieceCountSchemaValidator,
 ];

@@ -21,7 +21,6 @@ export type AvailableGameLauncher = {
   // Whether the plugin can download its own game executable (getBinary), so
   // match-agent can keep it current instead of the player picking a folder.
   downloadable: boolean,
-  engineSha: AnyGameLauncherPlugin["engineSha"],
   // Room-shared - this is the half that gets submitted to a Room Match Maker's
   // games registry.
   gameConfigSchema: AnyGameLauncherPlugin["gameConfigSchema"],

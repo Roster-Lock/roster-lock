@@ -79,6 +79,7 @@ function createAgentPlugins({ url, authCode }: AgentSettings): PluginFunctions {
     matchDownloadProtocols: (matchUrl) => call("POST", "/editor/v1/plugins/match-download-protocols", { url: matchUrl }),
     getScriptPlugins: () => call("GET", "/editor/v1/plugins/script"),
     runScript: (scriptConfig) => call("POST", "/editor/v1/run-script", scriptConfig),
+    traceScriptImports: (config) => call("POST", "/editor/v1/trace-script-imports", { config }),
     downloadSourceVersion: (args) => call("POST", "/editor/v1/download-source-version", args),
     createDownloadSession: (source) => call("POST", "/editor/v1/download-session", { source }),
     readDownloadSessionFile: (sessionId, relativePath) => (

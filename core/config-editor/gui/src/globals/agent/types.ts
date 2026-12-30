@@ -1,5 +1,6 @@
 import type { ScriptStarter, RosterLockV1Config } from "@roster-lock/types";
 import type { JSON_Unknown } from "@roster-lock/utils";
+import type { ScriptImportGraph } from "@roster-lock/shared";
 
 export type PluginInfo = { name: string, package: { name: string, version: string } };
 export type OutputLine = { source: "out" | "err", content: string };
@@ -78,6 +79,9 @@ export type PluginFunctions = {
   matchDownloadProtocols: (url: string) => Promise<Array<PluginInfo>>,
   getScriptPlugins: () => Promise<Array<PluginInfo & { extensions: Array<string> }>>,
   runScript: (scriptConfig: ScriptStarter) => Promise<ScriptRunResult>,
+  // Load every script in the lock's scriptDictionary (without running it) to
+  // find what each one imports - feeds computeScriptUsage.
+  traceScriptImports: (config: RosterLockV1Config) => Promise<ScriptImportGraph>,
   // Download the source and hash the result into a piece version, entirely
   // on the host's side. One whole operation (rather than "download to temp,
   // then walk the temp folder") because the download may land somewhere the

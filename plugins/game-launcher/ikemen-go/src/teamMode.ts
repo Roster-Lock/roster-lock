@@ -1,6 +1,6 @@
-// Base module for team-mode types/constants - no dependency on gameConfigSchema.ts or
+// Base module for team-mode types/constants - no dependency on engineConfig/gameConfigSchema.ts or
 // selectionValidation.ts, so both of those (which depend on this one, and on each other in one
-// direction only: selectionValidation.ts -> gameConfigSchema.ts) can share it without a cycle.
+// direction only: selectionValidation.ts -> engineConfig/gameConfigSchema.ts) can share it without a cycle.
 import { MAX_CHARACTERS_PER_SIDE } from "./pieceTypes";
 
 // The team modes this plugin actually supports today. Ikemen itself also has "simul", but that
@@ -11,9 +11,8 @@ export const SUPPORTED_TEAM_MODES = ["single", "tag", "turns"] as const;
 export type IkemenTeamMode = typeof SUPPORTED_TEAM_MODES[number];
 
 // Ikemen's full TeamMode enum (src/system.go - TM_Single/TM_Simul/TM_Turns/TM_Tag), needed here
-// (not just SUPPORTED_TEAM_MODES) so a selection config officially tagged "simul" is recognized
-// and explicitly rejected, rather than falling through as "unrecognized tag" and silently guessed
-// around instead.
+// (not just SUPPORTED_TEAM_MODES) so a gameConfig.teamMode of "simul" is recognized and rejected
+// with the reason, rather than as just "not one of the allowed values".
 const ALL_ENGINE_TEAM_MODES = ["single", "simul", "turns", "tag"] as const;
 type IkemenEngineTeamMode = typeof ALL_ENGINE_TEAM_MODES[number];
 
@@ -42,12 +41,15 @@ export const TEAM_MODE_SELECTION_COUNTS: Record<IkemenTeamMode, { min: number, m
   turns: { min: 1, max: MAX_CHARACTERS_PER_SIDE },
 };
 
-// Room-shared - every participant agreed to these at room-creation time, so this is what a room
-// creator picks and other players inherit unchanged.
+// The roster lock's gameConfig - set once by the roster author and authoritative
+// for every match played with that lock (see engineConfig/gameConfigSchema.ts). Rooms don't get a say.
 export type IkemenGameConfig = {
-  // Applies to both sides. Normally left unset - it's derived from the room's selection config
-  // via engine.officialSelections. Set it only to override.
+  // Applies to both sides. The character selection config's count has to fit it - see
+  // selectionValidation.ts's validateGameConfig.
   teamMode: IkemenTeamMode,
   roundTime: number,
   rounds: number,
 };
+
+// What a room creator gets to set: nothing - see IkemenGameConfig.
+export type IkemenRoomConfig = Record<string, never>;

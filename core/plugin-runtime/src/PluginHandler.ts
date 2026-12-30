@@ -8,7 +8,9 @@ import {
 
 import { stat } from "fs/promises"
 
-import { runUntrustedScript, ScriptStarter } from "./run-untrusted";
+import { runUntrustedScript, ScriptStarter, traceScriptImports } from "./run-untrusted";
+import type { ScriptImportGraph } from "@roster-lock/shared";
+import type { RosterLockV1Config } from "@roster-lock/types";
 import { downloadToFolder, DownloadToFolderArg } from "./download";
 import { IPieceSort, PieceSort } from "./PieceSort";
 import {
@@ -37,6 +39,7 @@ export interface IPluginManager {
     downloadArgs: DownloadToFolderArg
   ): Promise<{ finishPromise: Promise<any>; metaData?: any }>,
   runUntrustedScript(scriptStarter: ScriptStarter): Promise<unknown>,
+  traceScriptImports(config: RosterLockV1Config): Promise<ScriptImportGraph>,
 }
 
 export class PluginManager implements IPluginManager {
@@ -76,6 +79,9 @@ export class PluginManager implements IPluginManager {
   }
   runUntrustedScript(scriptStarter: ScriptStarter){
     return runUntrustedScript(this.pluginDir, scriptStarter)
+  }
+  traceScriptImports(config: RosterLockV1Config){
+    return traceScriptImports(this.pluginDir, config)
   }
 
 }

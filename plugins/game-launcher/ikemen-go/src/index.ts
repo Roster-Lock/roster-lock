@@ -1,16 +1,15 @@
 import { GameLauncherPlugin } from "@roster-lock/types";
 import { readLocalVersion, fetchSupportedVersion } from "./version";
 import { getBinary } from "./getBinary";
-import { IKEMEN_ENGINE_SHA } from "./engineConfig";
-import { startGame, IkemenGameConfig } from "./startGame";
+import { startGame, IkemenRoomConfig } from "./startGame";
 import { validateBinaryLocation } from "./validateBinaryLocation";
-import { gameConfigSchema } from "./gameConfigSchema";
+import { roomConfigSchema } from "./engineConfig/gameConfigSchema";
 import { validateGameConfig } from "./selectionValidation";
 import { getPreview, useDefaultPreview } from "./preview";
 import { canSupport, IKEMEN_PLATFORMS } from "./support";
 import { DIRECT_IP_COORDINATOR, directIpConnectionMode } from "@roster-lock/direct-ip-coordinator";
 
-const IkemenGo: GameLauncherPlugin<IkemenGameConfig> = {
+const IkemenGo: GameLauncherPlugin<IkemenRoomConfig> = {
   name: "ikemen-go",
   publicInfo: {
     title: "Ikemen GO",
@@ -22,8 +21,9 @@ const IkemenGo: GameLauncherPlugin<IkemenGameConfig> = {
   // preference) are each player's own.
   supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode },
   canSupport,
-  engineSha: IKEMEN_ENGINE_SHA,
-  gameConfigSchema,
+  // Empty: the roster lock's gameConfig (schema: engineConfig/gameConfigSchema.ts) sets every match
+  // setting, so a room has nothing to pick - see validateGameConfig.
+  gameConfigSchema: roomConfigSchema,
   // Nothing beyond binaryLocation is configurable - the hosting port and
   // hosting preference are the direct-IP coordinator's settings (its
   // connection mode's userArgs), not this plugin's.

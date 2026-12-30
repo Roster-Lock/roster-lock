@@ -2,8 +2,7 @@ import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { StartGameArgs, RosterLockV1Config } from "@roster-lock/types";
-import { buildIkemenArgs, IkemenGameConfig, IkemenNetplay } from "../src/startGame/buildArgs";
-import { resolveOfficialTeamMode } from "../src/selectionValidation";
+import { buildIkemenArgs, IkemenRoomConfig, IkemenNetplay } from "../src/startGame/buildArgs";
 
 // The real MUGEN example config, not a hand-written stub - it's what proves the
 // defName convention survives a config the editor actually produced. Rebuild it
@@ -51,13 +50,29 @@ async function buildArgs(
   sides: Record<string, Array<string>>,
   options: {
     stage?: string,
+    // The room's gameConfig - ikemen-go never reads it.
     gameConfig?: unknown,
+    // Merged into the lock's gameConfig, which is what actually decides.
+    lockGameConfig?: Record<string, unknown>,
+    // Motif pieces to put on the roster in place of the lock's own (and in the final
+    // selection/downloads, the way a "mandatory" piece type ends up there). Left out,
+    // the lock's own motifs are selected and downloaded.
+    motifs?: Array<string>,
     connection?: IkemenNetplay,
     config?: RosterLockV1Config,
   } = {},
 ){
   const characterIds = Object.values(sides).flat();
-  const config = options.config ?? rosterConfig;
+  const config = JSON.parse(JSON.stringify(options.config ?? rosterConfig)) as RosterLockV1Config;
+  if(options.lockGameConfig){
+    config.gameConfig = { ...config.gameConfig, ...options.lockGameConfig } as never;
+  }
+  const motifs = options.motifs ?? (config.rosters.motif ?? []).map((piece) => piece.id);
+  if(options.motifs){
+    config.rosters.motif = motifs.map((id) => ({
+      ...config.rosters.stage[0], id, pathVariables: {},
+    }));
+  }
   const args = {
     relayRoomId: "room-1",
     currentMachine: { machineId: "m1", publicKey: "pk", privateKeyFile: "/tmp/key" },
@@ -73,15 +88,16 @@ async function buildArgs(
           ),
         },
         ...(options.stage ? { stage: { type: "shared", value: [{ id: options.stage, required: {} }] } } : {}),
+        motif: { type: "shared", value: motifs.map((id) => ({ id, required: {} })) },
       },
       downloadResults: {
         character: Object.fromEntries(characterIds.map((id) => [id, downloadFor("character", id)])),
         stage: options.stage ? { [options.stage]: downloadFor("stage", options.stage) } : {},
+        motif: Object.fromEntries(motifs.map((id) => [id, downloadFor("motif", id)])),
       },
     },
-  } as unknown as StartGameArgs<IkemenGameConfig>;
-  const officialTeamMode = await resolveOfficialTeamMode(config);
-  return buildIkemenArgs(options.connection ?? HOST, args, officialTeamMode, LOG_PATH);
+  } as unknown as StartGameArgs<IkemenRoomConfig>;
+  return buildIkemenArgs(options.connection ?? HOST, args, LOG_PATH);
 }
 
 // Reads the value Ikemen would see for a flag, e.g. valueOf(args, "-p1").
@@ -127,20 +143,18 @@ describe("buildIkemenArgs - team modes", () => {
   it("emits the numeric TeamMode, since Ikemen reads -tmode with tonumber()", async () => {
     const cases = { single: "0", turns: "2", tag: "3" } as const;
     for(const [name, expected] of Object.entries(cases)){
-      const args = await buildArgs({ alice: [KFM], bob: [KYO] }, { gameConfig: { teamMode: name } });
+      const args = await buildArgs({ alice: [KFM], bob: [KYO] }, { config: loadLock(name) });
       expect(valueOf(args, "-tmode1")).toBe(expected);
       expect(valueOf(args, "-tmode2")).toBe(expected);
     }
   });
 
-  // Each published lock carries one of the four selection configs, all four of
-  // which are registered in engine.officialSelections. The mode follows from
-  // whichever one the room agreed on.
+  // Each published lock carries its own selection config and gameConfig.teamMode.
   it.each([
     ["single", "0", 1],
     ["tag", "3", 3],
     ["turns", "2", 4],
-  ])("derives %s from the room's selection config", async (mode, expected, count) => {
+  ])("runs the %s lock in its own mode", async (mode, expected, count) => {
     const lock = loadLock(mode);
     const picks = [KFM, BAIKEN, KYO, KFM_ZSS].slice(0, count);
     const args = await buildArgs({ alice: picks, bob: picks }, { config: lock });
@@ -150,48 +164,39 @@ describe("buildIkemenArgs - team modes", () => {
     expect(lock.selection.piece.character.validation.count).toBe(count);
   });
 
-  it("lets gameConfig override the selection config's mode", async () => {
+  it("never reads the room's gameConfig", async () => {
     const args = await buildArgs({ alice: [KFM, BAIKEN, KYO], bob: [KFM, BAIKEN, KYO] }, {
       config: loadLock("tag"),
-      gameConfig: { teamMode: "turns" },
+      gameConfig: { teamMode: "turns", rounds: 9 },
+    });
+    expect(valueOf(args, "-tmode1")).toBe("3");
+    expect(valueOf(args, "-rounds")).not.toBe("9");
+  });
+
+  it("uses the lock's teamMode as-is for a custom selection config", async () => {
+    // Not one of the engine's suggestions - still valid, as long as the picks fit the mode.
+    const config = JSON.parse(JSON.stringify(rosterConfig)) as RosterLockV1Config;
+    config.selection.piece.character.validation.count = [1, 2];
+    const args = await buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, {
+      config, lockGameConfig: { teamMode: "turns" },
     });
     expect(valueOf(args, "-tmode1")).toBe("2");
   });
 
-  it("falls back to the character count when no official selection matches", async () => {
-    // A custom selection config is still valid, it just isn't one of the
-    // engine's registered ones - so there's no tag to read a mode off.
-    const config = JSON.parse(JSON.stringify(rosterConfig)) as RosterLockV1Config;
-    // 1-2 picks isn't any of the four registered counts, so it hashes to
-    // something officialSelections has never heard of.
-    config.selection.piece.character.validation.count = [1, 2];
-    expect(valueOf(await buildArgs({ alice: [KFM], bob: [KYO] }, { config }), "-tmode1")).toBe("0");
-    // Guessed as "tag" (not "simul" - that's not a supported mode at all), since
-    // it can't tell tag from turns once more than one character is picked.
-    expect(valueOf(await buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, { config }), "-tmode1")).toBe("3");
-  });
-
-  it("rejects \"simul\" as an explicit gameConfig override", async () => {
-    await expect(buildArgs({ alice: [KFM], bob: [KYO] }, { gameConfig: { teamMode: "simul" } }))
-      .rejects.toThrow(/doesn't support "simul" team mode yet/);
-  });
-
-  it("rejects a selection config officially tagged \"simul\"", async () => {
-    await expect(buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, { config: loadLock("simul") }))
+  it("rejects \"simul\" pinned in the lock's gameConfig", async () => {
+    await expect(buildArgs({ alice: [KFM], bob: [KYO] }, { lockGameConfig: { teamMode: "simul" } }))
       .rejects.toThrow(/doesn't support "simul" team mode yet/);
   });
 
   it("rejects \"single\" with more than one character picked", async () => {
-    await expect(buildArgs({ alice: [KFM, BAIKEN], bob: [KYO] }, { gameConfig: { teamMode: "single" } }))
+    await expect(buildArgs({ alice: [KFM, BAIKEN], bob: [KYO] }, { lockGameConfig: { teamMode: "single" } }))
       .rejects.toThrow(/"single" team mode expects exactly 1 character.*player "alice" has 2/);
   });
 });
 
 describe("buildIkemenArgs - slot numbering", () => {
   it("interleaves slots by side, because Ikemen derives the side from parity", async () => {
-    const args = await buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, {
-      gameConfig: { teamMode: "tag" },
-    });
+    const args = await buildArgs({ alice: [KFM, BAIKEN], bob: [KYO, KFM_ZSS] }, { config: loadLock("tag") });
     // Odd slots are side 1 (alice), even are side 2 (bob) - main.f_playerSide.
     expect(valueOf(args, "-p1")).toContain("kfm.def");
     expect(valueOf(args, "-p3")).toContain("kfm_thunder.def");
@@ -201,7 +206,7 @@ describe("buildIkemenArgs - slot numbering", () => {
 
   it("keeps a full 4v4 inside -p1..-p8", async () => {
     const four = [KFM, BAIKEN, KYO, KFM_ZSS];
-    const args = await buildArgs({ alice: four, bob: four }, { gameConfig: { teamMode: "tag" } });
+    const args = await buildArgs({ alice: four, bob: four }, { config: loadLock("tag") });
     expect(args.filter((a) => /^-p\d+$/.test(a)).sort())
       .toEqual(["-p1", "-p2", "-p3", "-p4", "-p5", "-p6", "-p7", "-p8"]);
   });
@@ -209,6 +214,43 @@ describe("buildIkemenArgs - slot numbering", () => {
   it("rejects more characters than Ikemen's MaxSimul", async () => {
     const five = [KFM, BAIKEN, KYO, KFM_ZSS, "@elecbyte/kung-fu-man-720"];
     await expect(buildArgs({ alice: five, bob: [KYO] })).rejects.toThrow(/at most 4 characters per side/);
+  });
+});
+
+describe("buildIkemenArgs - match settings", () => {
+  it("passes the lock's gameConfig round time and round count", async () => {
+    const args = await buildArgs({ alice: [KFM], bob: [KYO] }, { lockGameConfig: { roundTime: 60, rounds: 1 } });
+    expect(valueOf(args, "-time")).toBe("60");
+    expect(valueOf(args, "-rounds")).toBe("1");
+  });
+
+  it("falls back to the plugin's defaults for a lock without gameConfig", async () => {
+    const config = JSON.parse(JSON.stringify(rosterConfig)) as RosterLockV1Config;
+    delete config.gameConfig;
+    const args = await buildArgs({ alice: [KFM], bob: [KYO] }, { config });
+    expect(valueOf(args, "-time")).toBe("-1");
+    expect(valueOf(args, "-rounds")).toBe("3");
+  });
+
+  it("refuses to start on gameConfig values outside the plugin's schema", async () => {
+    await expect(buildArgs({ alice: [KFM], bob: [KYO] }, { lockGameConfig: { rounds: 0 } }))
+      .rejects.toThrow(/gameConfig\.rounds/);
+  });
+});
+
+describe("buildIkemenArgs - motif", () => {
+  it("leaves the install's own motif alone when the roster lists none", async () => {
+    expect(await buildArgs({ alice: [KFM], bob: [KYO] }, { motifs: [] })).not.toContain("-r");
+  });
+
+  it("points -r at the roster motif's system.def", async () => {
+    const args = await buildArgs({ alice: [KFM], bob: [KYO] }, { motifs: ["@elecbyte/mugen1"] });
+    expect(valueOf(args, "-r")).toBe(join(folderFor("@elecbyte/mugen1"), "system.def"));
+  });
+
+  it("rejects a roster with more than one motif", async () => {
+    await expect(buildArgs({ alice: [KFM], bob: [KYO] }, { motifs: ["@a/one", "@a/two"] }))
+      .rejects.toThrow(/one motif per match.*lists 2/);
   });
 });
 

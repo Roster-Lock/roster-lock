@@ -1,7 +1,6 @@
 import { GameLauncherPlugin } from "@roster-lock/types";
 import { readLocalVersion, fetchSupportedVersion } from "./version";
 import { getBinary } from "./getBinary";
-import { IKEMEN_ENGINE_SHA } from "./engineConfig";
 import { startGame, IkemenRoomConfig } from "./startGame";
 import { validateBinaryLocation } from "./validateBinaryLocation";
 import { roomConfigSchema } from "./engineConfig/gameConfigSchema";
@@ -22,7 +21,6 @@ const IkemenGo: GameLauncherPlugin<IkemenRoomConfig> = {
   // preference) are each player's own.
   supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode },
   canSupport,
-  engineSha: IKEMEN_ENGINE_SHA,
   // Empty: the roster lock's gameConfig (schema: engineConfig/gameConfigSchema.ts) sets every match
   // setting, so a room has nothing to pick - see validateGameConfig.
   gameConfigSchema: roomConfigSchema,

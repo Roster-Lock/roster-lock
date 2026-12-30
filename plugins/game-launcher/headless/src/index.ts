@@ -92,9 +92,6 @@ const Headless: GameLauncherPlugin<HeadlessGameConfig> = {
   },
   // A fixture with no real process runs anywhere.
   canSupport: async () => ({ supported: true }),
-  // No real piece definitions to match a roster against - this plugin never
-  // reads rosterConfig.rosters at all.
-  engineSha: "headless-no-piece-definitions",
   gameConfigSchema,
   localConfigSchema: {},
 

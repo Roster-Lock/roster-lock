@@ -216,8 +216,10 @@ All three settings are required, so a `gameConfig` missing one is refused. Only 
 neither (no `engine.gameConfigSchema`, so no `gameConfig`) runs on this plugin's defaults.
 `IKEMEN_ENGINE_CONFIG` (from `./engine-config`) is the whole engine section a lock carries:
 name, version, `pieceDefinitions`, `gameConfigSchema` and `suggestedSelections` (see below).
-`engineSha` is a sha256 of all of it, so a room is only created for a lock whose engine section
-is exactly that - change any of it and the lock no longer matches this plugin.
+Keep it as-is: a matchmaker compares a lock's engine section against all of it before creating a
+room (titled-room hashes both sides), so change any of it and the lock no longer matches this
+plugin. The plugin itself carries no hash - that comparison is the matchmaker's job. The
+`./engine-config` export is Node-free, so a Worker can import it.
 On top of that, this plugin checks `gameConfig` against its own schema, not just the lock's
 `engine.gameConfigSchema`, so the check doesn't depend on the lock's copy at all.
 

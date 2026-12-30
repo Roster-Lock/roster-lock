@@ -25,10 +25,6 @@
       "types": "./src/engineConfig/index.ts",
       "default": "./dist/engineConfig/index.js"
     },
-    "./engine-config/portable": {
-      "types": "./src/engineConfig/config.ts",
-      "default": "./dist/engineConfig/config.js"
-    },
     "./release": {
       "types": "./src/release.ts",
       "default": "./dist/release.js"
@@ -37,8 +33,7 @@
   },
   "roster-lock": {
     "pluginType": "game-launcher",
-    "priority": 0,
-    "engineSha": "02fafd201f0d15e34ae73095964e12265f4f0995e9ee8163f064279f6e6281f0"
+    "priority": 0
   },
   "publishConfig": {
     "access": "public"

@@ -2,10 +2,7 @@ import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { RosterLockV1Config } from "@roster-lock/types";
-import {
-  IKEMEN_ENGINE_PIECE_DEFINITIONS, IKEMEN_ENGINE_SHA, IKEMEN_ENGINE_CONFIG,
-} from "../src/engineConfig";
-import { syncSha256FromJSON } from "../src/hash";
+import { IKEMEN_ENGINE_PIECE_DEFINITIONS, IKEMEN_ENGINE_CONFIG } from "../src/engineConfig";
 import { gameConfigSchema } from "../src/engineConfig/gameConfigSchema";
 import { DEMOCRACY_RANDOM_SCRIPT, IKEMEN_SUGGESTED_SELECTIONS } from "../src/engineConfig/suggestedSelections";
 import { TEAM_MODE_SELECTION_COUNTS, validateSelectionCount } from "../src/selectionValidation";
@@ -15,36 +12,17 @@ import { TEAM_MODE_SELECTION_COUNTS, validateSelectionCount } from "../src/selec
 // this file - it's meant to look like what a real engine-config author would
 // run. This test is what keeps that hand-authored script and this plugin's
 // own IKEMEN_ENGINE_PIECE_DEFINITIONS from drifting apart: if someone changes
-// one without the other, engineSha would stop matching the example (and every
-// real MUGEN roster built the same way), silently.
+// one without the other, a matchmaker comparing engine sections would stop
+// accepting the example (and every real MUGEN roster built the same way).
 const mugenLock: RosterLockV1Config = JSON.parse(
   readFileSync(join(__dirname, "../../../../examples/mugen/roster-locks/mugen-single.roster-lock.json"), "utf-8")
 );
-
-// titled-room's admin UI reads engineSha off this plugin's *published*
-// package.json (see titled-room/src/admin/npm-registry.ts) rather than
-// trusting an admin to type it in - so package.json's "roster-lock".engineSha
-// has to be updated by hand alongside engineConfig/index.ts. This test is what
-// catches the two drifting apart, same as the pieceDefinitions check above.
-const packageJson = JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf-8"));
 
 describe("IKEMEN_ENGINE_PIECE_DEFINITIONS", () => {
   it("matches examples/mugen's published engine.pieceDefinitions exactly", () => {
     expect(IKEMEN_ENGINE_PIECE_DEFINITIONS).toEqual(mugenLock.engine.pieceDefinitions);
   });
 
-  it("is part of what engineSha covers - the mugen example's whole engine section hashes to it", () => {
-    expect(IKEMEN_ENGINE_SHA).toBe(syncSha256FromJSON(mugenLock.engine));
-    expect(IKEMEN_ENGINE_SHA).toBe(syncSha256FromJSON(IKEMEN_ENGINE_CONFIG));
-  });
-
-  it("is a real sha256 hex digest", () => {
-    expect(IKEMEN_ENGINE_SHA).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it("matches package.json's published roster-lock.engineSha", () => {
-    expect(packageJson["roster-lock"].engineSha).toBe(IKEMEN_ENGINE_SHA);
-  });
 });
 
 // build-draft.sh installs the schema from game-config-schema.json, so this is what catches that
@@ -107,10 +85,11 @@ describe("IKEMEN_SUGGESTED_SELECTIONS", () => {
   });
 });
 
-// "./engine-config/portable" is meant for Workers (the roster-lock website
-// builds rosters from it), so nothing it reaches may import a Node builtin.
-// Walks its relative imports (type-only ones can't pull in runtime code).
-describe("engine-config/portable", () => {
+// "./engine-config" is meant for Workers too (matchmakers compare against it,
+// the roster-lock website builds rosters from it), so nothing it reaches may
+// import a Node builtin. Walks its relative imports (type-only ones can't
+// pull in runtime code).
+describe("engine-config entry", () => {
   it("imports nothing Node-only", () => {
     const { dirname, resolve } = require("node:path") as typeof import("node:path");
     const { existsSync } = require("node:fs") as typeof import("node:fs");
@@ -131,13 +110,18 @@ describe("engine-config/portable", () => {
         }
       }
     };
-    visit(join(__dirname, "../src/engineConfig/config.ts"));
+    visit(join(__dirname, "../src/engineConfig/index.ts"));
     expect(offenders).toEqual([]);
-    expect([...seen].some((file) => file.endsWith("hash.ts"))).toBe(false);
   });
+});
 
-  it("is the same config the full entry exports", async () => {
-    const portable = await import("../src/engineConfig/config");
-    expect(portable.IKEMEN_ENGINE_CONFIG).toBe(IKEMEN_ENGINE_CONFIG);
+describe("the plugin", () => {
+  // A matchmaker compares a roster's engine section to IKEMEN_ENGINE_CONFIG
+  // itself; the plugin doesn't advertise a hash of it.
+  it("doesn't carry an engineSha", async () => {
+    const plugin = (await import("../src/index")).default as unknown as Record<string, unknown>;
+    expect(plugin).not.toHaveProperty("engineSha");
+    const packageJson = JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf-8"));
+    expect(packageJson["roster-lock"]).not.toHaveProperty("engineSha");
   });
 });

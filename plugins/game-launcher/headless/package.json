@@ -10,8 +10,7 @@
   "types": "./src/index.ts",
   "roster-lock": {
     "pluginType": "game-launcher",
-    "priority": 0,
-    "engineSha": "headless-no-piece-definitions"
+    "priority": 0
   },
   "scripts": {
     "build": "rimraf ./dist && tsc",

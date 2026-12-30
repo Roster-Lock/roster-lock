@@ -18,6 +18,10 @@ export type {
 
 export type { UntrustedScriptRef };
 
+// Keyed by path relative to the script root ("lib/limits.lua"); scripts
+// import each other by those paths.
+export type ScriptDictionary = Record<string, { content: string, }>;
+
 export type RosterLockSelectionConfig = {
   piece: Record<PieceType, (
     | SelectionGameControlledConfig
@@ -28,7 +32,7 @@ export type RosterLockSelectionConfig = {
 
   globalValidation: Array<UntrustedScriptRef>
 
-  scriptDictionary: Record<string, { content: string, }>
+  scriptDictionary: ScriptDictionary
 };
 
 

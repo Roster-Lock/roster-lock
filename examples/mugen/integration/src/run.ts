@@ -163,7 +163,7 @@ async function runPlayers([hostAgent, clientAgent]: Array<Agent>, urls: Record<s
   // gameConfig (ikemen-go doesn't let a room set them), so this run
   // plays its own variant of ROSTER_LOCK_PATH - every party sees this same
   // edited lock, so they all agree on its hash. Single (one character each)
-  // comes from the lock's own "single" officialSelections entry.
+  // is the lock's character selection config (the engine's "Single" suggestion).
   rosterConfig.gameConfig = { ...rosterConfig.gameConfig, roundTime: -1, rounds: 1 };
   const gameConfig = {};
 

@@ -312,7 +312,7 @@
               "turns"
             ],
             "default": "single",
-            "description": "Applies to both sides. Has to match the selection config's tag in engine.officialSelections, when it has one."
+            "description": "Applies to both sides. The character selection config has to fit it: exactly 1 character for single, 1-4 for tag and turns."
           },
           "roundTime": {
             "type": "integer",
@@ -336,20 +336,84 @@
         ],
         "additionalProperties": false
       },
-      "officialSelections": [
-        {
-          "tag": "single",
-          "hash": "d9dfff34a6ba6b1a45206616e4f7b4262889a0b05634ca6095b13defbacb35d7"
+      "suggestedSelections": {
+        "character": {
+          "Single": {
+            "description": "One character each. For teamMode single.",
+            "config": {
+              "type": "normal",
+              "validation": {
+                "count": 1,
+                "unique": false,
+                "banList": [],
+                "customValidation": []
+              }
+            },
+            "scriptDictionary": {}
+          },
+          "Team of 2": {
+            "description": "A team of 2 characters each. For teamMode tag or turns.",
+            "config": {
+              "type": "normal",
+              "validation": {
+                "count": 2,
+                "unique": false,
+                "banList": [],
+                "customValidation": []
+              }
+            },
+            "scriptDictionary": {}
+          },
+          "Team of 3": {
+            "description": "A team of 3 characters each. For teamMode tag or turns.",
+            "config": {
+              "type": "normal",
+              "validation": {
+                "count": 3,
+                "unique": false,
+                "banList": [],
+                "customValidation": []
+              }
+            },
+            "scriptDictionary": {}
+          },
+          "Team of 4": {
+            "description": "A team of 4 characters each. For teamMode tag or turns.",
+            "config": {
+              "type": "normal",
+              "validation": {
+                "count": 4,
+                "unique": false,
+                "banList": [],
+                "customValidation": []
+              }
+            },
+            "scriptDictionary": {}
+          }
         },
-        {
-          "tag": "tag",
-          "hash": "1be80c6130cae7f7d61373643b34d76625596f51223f77d22a2c0614d77475bd"
-        },
-        {
-          "tag": "turns",
-          "hash": "bab1b469a25cd680221f9032c5bfad26be378edf7e8606f2b2a96e4d8c75f46e"
+        "stage": {
+          "Vote": {
+            "description": "Everyone picks a stage; the most-picked one wins, ties broken at random.",
+            "config": {
+              "type": "normal",
+              "validation": {
+                "count": 1,
+                "unique": true,
+                "banList": [],
+                "customValidation": []
+              },
+              "mergeAlgorithm": {
+                "src": "democracy-random.js"
+              }
+            },
+            "scriptDictionary": {
+              "democracy-random.js": {
+                "content": "\n\nfunction main(){\n  // count each selected item\n  let maximum = 0;\n  const map = {};\n  const bySelection = {};\n  for(const user of users){\n    const chosen = selection[user][0];\n    const newValue = (map[chosen.id] || 0) + 1;\n    map[chosen.id] = newValue;\n    bySelection[chosen.id] = chosen;\n    if(newValue > maximum) maximum = newValue;\n  }\n\n  // log(\"map:\", map);\n\n  // get all maximum\n  const equalKeys = [];\n  for(const [k, v] of Object.entries(map)){\n    if(v === maximum){\n      equalKeys.push(k);\n    }\n  }\n\n  // if only one maximum, return it\n  // (return the winning user's full selection, not a synthesized one, so\n  // its required substructure - e.g. weather under stage - is preserved)\n  if(equalKeys.length === 1){\n    return [bySelection[equalKeys[0]]];\n  }\n  // if multiple, choose one at random\n  const index = randomInt(0, equalKeys.length - 1);\n  return [bySelection[equalKeys[index]]];\n}\n"
+              }
+            }
+          }
         }
-      ]
+      }
     },
     "rosters": {
       "character": [
@@ -654,12 +718,6 @@
         }
       }
     },
-    "selectionScriptInfo": {
-      "democracy-random.js": {
-        "lastLoad": 1798422267569,
-        "sha": "8b28b9bc958f108a525420281a41657fba4635dd5ca0f86b7932da7b2892ad2f",
-        "referencePath": "/home/sam/Programming/games/match-lock/examples/mugen/roster-locks/selection-scripts/democracy-random.js"
-      }
-    }
+    "selectionScriptInfo": {}
   }
 }

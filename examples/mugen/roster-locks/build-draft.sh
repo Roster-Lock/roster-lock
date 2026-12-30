@@ -189,58 +189,60 @@ add_piece stage stages/stage0_rainbow stage0_rainbow "Training Room (Rainbow)" "
 # pieces/motifs/mugen1/readme.txt.
 add_piece motif motifs/mugen1 "" "MUGEN 1.0 (Motif Test)" "Elecbyte" mugen1
 
-# --- selection -------------------------------------------------------------
-# The stage is a "shared" piece type, so every player picks one and they have to
-# reconcile to a single stage - hence a merge algorithm. Same for every mode.
-$CLI selection add-script "$HERE/selection-scripts/democracy-random.js" --draft "$DRAFT"
-printf '{"validation":{"count":1,"unique":true,"banList":[],"customValidation":[]},"mergeAlgorithm":{"src":"democracy-random.js"}}' \
-  | $CLI selection set stage --draft "$DRAFT" --type normal --json -
-
-# One selection config per Ikemen team mode, differing only in how many
-# characters a player picks. Each is published as its own lock, because a lock
-# carries exactly one selection config - what ties them together is
-# engine.officialSelections, which lists all three hashes under their tags so a
-# matchmaker (or the ikemen-go plugin) can tell which mode a room is running.
+# --- suggested selections --------------------------------------------------
+# The engine's ready-made selection configs - the same ones the ikemen-go
+# plugin ships as IKEMEN_ENGINE_CONFIG.suggestedSelections (its
+# test/engineConfig.test.ts checks they haven't drifted). A roster author picks
+# one per piece type with "selection apply-suggestion" (or in the GUI) instead
+# of writing the config by hand.
 #
-# The tags are Ikemen's own TeamMode names on purpose: the game-launcher plugin
-# looks the room's selection hash up in this list and uses the tag as -tmode.
-# No "simul": ikemen-go doesn't support it (it needs more than one player per
-# side), so there's no lock for it.
-MODES="single:1 tag:3 turns:4"
-
-set_character_selection(){
-  printf '{"validation":{"count":%s,"unique":false,"banList":[],"customValidation":[]}}' "$1" \
-    | $CLI selection set character --draft "$DRAFT" --type normal --json - > /dev/null
+# Characters: one per count Ikemen accepts - exactly 1 fits "single", 2-4 fit
+# "tag"/"turns" (Ikemen's MaxSimul is 4).
+set_character_suggestion(){
+  local title="$1" count="$2" description="$3"
+  printf '{"validation":{"count":%s,"unique":false,"banList":[],"customValidation":[]}}' "$count" \
+    | $CLI engine set-suggested-selection character "$title" --draft "$DRAFT" \
+        --description "$description" --json - > /dev/null
 }
-
-# Pass 1 - compute each mode's hash and register all of them, so that every
-# published lock lists the full set rather than only its own.
-for entry in $MODES; do
-  tag="${entry%%:*}"; count="${entry##*:}"
-  set_character_selection "$count"
-  hash="$($CLI selection hash --draft "$DRAFT")"
-  $CLI engine add-official-selection "$tag" --hash "$hash" --draft "$DRAFT"
+set_character_suggestion "Single" 1 "One character each. For teamMode single."
+for count in 2 3 4; do
+  set_character_suggestion "Team of $count" "$count" "A team of $count characters each. For teamMode tag or turns."
 done
 
-$CLI validate --draft "$DRAFT"
-echo "Wrote $DRAFT"
+# Stages are "shared", so every player picks one and they're reconciled to a
+# single stage by a merge algorithm, which the suggestion brings with it.
+printf '{"validation":{"count":1,"unique":true,"banList":[],"customValidation":[]},"mergeAlgorithm":{"src":"democracy-random.js"}}' \
+  | $CLI engine set-suggested-selection stage "Vote" --draft "$DRAFT" \
+      --description "Everyone picks a stage; the most-picked one wins, ties broken at random." \
+      --script "$HERE/selection-scripts/democracy-random.js" --json - > /dev/null
 
-# Pass 2 - publish one lock per mode. The rosters and engine.pieceDefinitions/
-# officialSelections are identical across all three; `selection` and
-# gameConfig.teamMode differ. teamMode has to agree with the
-# selection config's official tag - the plugin refuses a lock where they don't.
+# --- selection -------------------------------------------------------------
+# Same stage selection for every mode.
+$CLI selection apply-suggestion stage "Vote" --draft "$DRAFT"
+
+# One lock per Ikemen team mode, differing only in how many characters a
+# player picks (and gameConfig.teamMode), since a lock carries exactly one
+# selection config. The ikemen-go plugin only checks that the count fits the
+# mode. No "simul": ikemen-go doesn't support it (it needs more than one
+# player per side), so there's no lock for it.
+MODES="single:Single tag:Team_of_3 turns:Team_of_4"
+
 set_team_mode(){
   $CLI game-config set --draft "$DRAFT" --set "teamMode=$1" > /dev/null
 }
 
+$CLI selection apply-suggestion character "Single" --draft "$DRAFT" > /dev/null
+$CLI validate --draft "$DRAFT"
+echo "Wrote $DRAFT"
+
 for entry in $MODES; do
-  tag="${entry%%:*}"; count="${entry##*:}"
-  set_character_selection "$count"
-  set_team_mode "$tag"
-  $CLI draft publish "$HERE/mugen-$tag.roster-lock.json" --draft "$DRAFT" > /dev/null
-  echo "Published mugen-$tag.roster-lock.json ($count character(s) per player)"
+  mode="${entry%%:*}"; title="${entry##*:}"; title="${title//_/ }"
+  $CLI selection apply-suggestion character "$title" --draft "$DRAFT" > /dev/null
+  set_team_mode "$mode"
+  $CLI draft publish "$HERE/mugen-$mode.roster-lock.json" --draft "$DRAFT" > /dev/null
+  echo "Published mugen-$mode.roster-lock.json ($title)"
 done
 
 # Leave the draft on "single" so re-running is deterministic.
-set_character_selection 1
+$CLI selection apply-suggestion character "Single" --draft "$DRAFT" > /dev/null
 set_team_mode single

@@ -4,6 +4,7 @@ export {
 } from "./run-in-fork";
 
 export * from "./run-script";
+export { traceScriptImports, scanImportCalls } from "./trace-imports";
 
 // The seeded RNG, piece lookups and require() every script runner gets -
 // exported so other implementations (e.g. the machine conformance suite) can

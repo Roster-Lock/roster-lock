@@ -9,7 +9,8 @@ import {
   addAssetCommand,
   removePieceTypeCommand,
   removeAssetCommand,
-  addOfficialSelectionCommand,
+  setSuggestedSelectionCommand,
+  removeSuggestedSelectionCommand,
   engineShowCommand,
   setGameConfigSchemaCommand,
 } from "./commands/engine";
@@ -28,6 +29,8 @@ import {
   runScriptCommand,
   selectionHashCommand,
   selectionShowCommand,
+  applySuggestionCommand,
+  scriptUsageCommand,
 } from "./commands/selection";
 import {
   pieceMetaSetCommand,
@@ -61,7 +64,8 @@ engineCommand.addCommand(editDefinitionCommand);
 engineCommand.addCommand(addAssetCommand);
 engineCommand.addCommand(removePieceTypeCommand);
 engineCommand.addCommand(removeAssetCommand);
-engineCommand.addCommand(addOfficialSelectionCommand);
+engineCommand.addCommand(setSuggestedSelectionCommand);
+engineCommand.addCommand(removeSuggestedSelectionCommand);
 engineCommand.addCommand(setGameConfigSchemaCommand);
 engineCommand.addCommand(engineShowCommand);
 program.addCommand(engineCommand);
@@ -82,6 +86,8 @@ selectionCommand.addCommand(selectionSetCommand);
 selectionCommand.addCommand(runScriptCommand);
 selectionCommand.addCommand(selectionHashCommand);
 selectionCommand.addCommand(selectionShowCommand);
+selectionCommand.addCommand(applySuggestionCommand);
+selectionCommand.addCommand(scriptUsageCommand);
 program.addCommand(selectionCommand);
 
 const pieceMetaCommand = new Command("piece-meta").description("Edit the staged lock's piece meta (custom per-piece fields)");

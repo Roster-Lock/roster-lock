@@ -5,7 +5,7 @@ export const createRoomBodySchema = z.object({
   gameLauncherPlugin: z.string().min(1),
   // Plugin-defined shapes validated downstream, not at this layer.
   // game-launchers.ts separately checks rosterConfig.engine
-  // against the allowlisted engineSha for gameLauncherPlugin.
+  // against gameLauncherPlugin's own engine config.
   rosterConfig: z.any(),
   gameConfig: z.unknown(),
   maxPlayers: z.number().int().min(2).optional(),

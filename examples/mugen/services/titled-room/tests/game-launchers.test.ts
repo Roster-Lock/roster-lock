@@ -31,7 +31,7 @@ describe("assertGameLauncherAllowed", () => {
     const wrongPieceDefinitions = { character: { selectionStrategy: "personal", requires: [], pathVariables: [], assets: [] } };
     await expect(
       assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: { ...IKEMEN_ENGINE_CONFIG, pieceDefinitions: wrongPieceDefinitions } })
-    ).rejects.toThrow(/engineSha/);
+    ).rejects.toThrow(/engine config/);
   });
 
   // The hash covers the whole engine section, not just pieceDefinitions.
@@ -43,7 +43,7 @@ describe("assertGameLauncherAllowed", () => {
   ])("rejects a changed %s", async (_field, change) => {
     await expect(
       assertGameLauncherAllowed(IKEMEN_PLUGIN_NAME, { engine: { ...IKEMEN_ENGINE_CONFIG, ...change } })
-    ).rejects.toThrow(/engineSha/);
+    ).rejects.toThrow(/engine config/);
   });
 
   it("accepts ikemen-go's own engine config", async () => {

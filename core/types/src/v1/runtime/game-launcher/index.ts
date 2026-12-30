@@ -223,15 +223,14 @@ export type GameLauncherPlugin<T> = {
   // (e.g. services/direct-ip-coordinator). Only list one startGame genuinely
   // handles: a matchmaker refuses a match whose coordinator isn't here.
   supportedConnectionModes: Record<CoordinatorType, ConnectionModeOption>,
-  // Identifies which RosterLockEngineConfig["pieceDefinitions"] shape this
-  // plugin was built against - a hash of that shape alone (not engine.name,
-  // engine.version, or engine.officialSelections, which are roster-author
-  // choices, not part of what the plugin structurally needs). Before a room
+  // Identifies the RosterLockEngineConfig this plugin was built against - a
+  // sha256 of the canonical JSON of the whole engine section (name, version,
+  // pieceDefinitions, gameConfigSchema, suggestedSelections). Before a room
   // can be created, this is compared against the same hash computed over the
-  // roster config's own engine.pieceDefinitions ("Engine Sha" in
-  // docs/v2/ikemen-go/general-plan.md) - a mismatch means the plugin's
-  // assumptions about piece layout (e.g. ikemen-go's defName path variable)
-  // don't hold for that roster.
+  // roster config's own engine section ("Engine Sha" in
+  // docs/v2/ikemen-go/general-plan.md) - a mismatch means the roster wasn't
+  // built for this plugin's engine config (e.g. a missing defName path
+  // variable, or a gameConfigSchema that isn't the plugin's).
   engineSha: Sha256,
   // JSON Schema for StartGameArgs["gameConfig"]. Set even when empty ({}).
   gameConfigSchema: JSONSchemaType<T>,

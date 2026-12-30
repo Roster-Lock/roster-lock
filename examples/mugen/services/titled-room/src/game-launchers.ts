@@ -31,24 +31,23 @@ export async function listAllowedGameLaunchers(): Promise<Array<{ pluginName: st
 }
 
 // A room may only be created for ikemen-go, and only when the roster
-// config's own engine.pieceDefinitions actually hashes to
-// IKEMEN_ENGINE_SHA - the same "Engine Sha" comparison
-// plugins/game-launcher/ikemen-go/src/engineConfig/index.ts documents (a mismatch
-// means the roster's piece layout doesn't match what the plugin structurally
-// needs, e.g. a missing defName path variable).
+// config's whole engine section hashes to IKEMEN_ENGINE_SHA - the same
+// "Engine Sha" comparison plugins/game-launcher/ikemen-go/src/engineConfig/index.ts
+// documents (a mismatch means the roster wasn't built for the plugin's engine
+// config, e.g. a missing defName path variable or a different gameConfigSchema).
 export async function assertGameLauncherAllowed(pluginName: string, rosterConfig: any): Promise<void> {
   if (pluginName !== IKEMEN_PLUGIN_NAME) {
     throw new Error(`Game launcher "${pluginName}" is not allowed on this matchmaker`);
   }
 
-  const pieceDefinitions = rosterConfig?.engine?.pieceDefinitions;
-  if (!pieceDefinitions) {
-    throw new Error("rosterConfig.engine.pieceDefinitions is required");
+  const engine = rosterConfig?.engine;
+  if (!engine || typeof engine !== "object") {
+    throw new Error("rosterConfig.engine is required");
   }
 
-  const actualSha = await createShaFromJSON(pieceDefinitions);
+  const actualSha = await createShaFromJSON(engine);
   if (actualSha !== IKEMEN_ENGINE_SHA) {
-    throw new Error(`rosterConfig.engine.pieceDefinitions doesn't match "${pluginName}"'s expected engineSha`);
+    throw new Error(`rosterConfig.engine doesn't match "${pluginName}"'s expected engineSha`);
   }
 }
 

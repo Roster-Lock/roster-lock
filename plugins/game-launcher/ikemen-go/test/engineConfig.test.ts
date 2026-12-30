@@ -106,3 +106,38 @@ describe("IKEMEN_SUGGESTED_SELECTIONS", () => {
     }
   });
 });
+
+// "./engine-config/portable" is meant for Workers (the roster-lock website
+// builds rosters from it), so nothing it reaches may import a Node builtin.
+// Walks its relative imports (type-only ones can't pull in runtime code).
+describe("engine-config/portable", () => {
+  it("imports nothing Node-only", () => {
+    const { dirname, resolve } = require("node:path") as typeof import("node:path");
+    const { existsSync } = require("node:fs") as typeof import("node:fs");
+    const seen = new Set<string>();
+    const offenders: Array<string> = [];
+    const visit = (file: string) => {
+      if(seen.has(file)) return;
+      seen.add(file);
+      const source = readFileSync(file, "utf-8");
+      for(const match of source.matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gm)){
+        const target = match[1];
+        if(target.startsWith("node:") || target === "fs" || target === "child_process" || target === "crypto"){
+          offenders.push(`${file}: ${target}`);
+        } else if(target.startsWith(".")){
+          const base = resolve(dirname(file), target);
+          const next = [`${base}.ts`, join(base, "index.ts")].find((candidate) => existsSync(candidate));
+          if(next) visit(next);
+        }
+      }
+    };
+    visit(join(__dirname, "../src/engineConfig/config.ts"));
+    expect(offenders).toEqual([]);
+    expect([...seen].some((file) => file.endsWith("hash.ts"))).toBe(false);
+  });
+
+  it("is the same config the full entry exports", async () => {
+    const portable = await import("../src/engineConfig/config");
+    expect(portable.IKEMEN_ENGINE_CONFIG).toBe(IKEMEN_ENGINE_CONFIG);
+  });
+});

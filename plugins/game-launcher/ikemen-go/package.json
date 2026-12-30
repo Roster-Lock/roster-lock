@@ -25,6 +25,10 @@
       "types": "./src/engineConfig/index.ts",
       "default": "./dist/engineConfig/index.js"
     },
+    "./engine-config/portable": {
+      "types": "./src/engineConfig/config.ts",
+      "default": "./dist/engineConfig/config.js"
+    },
     "./release": {
       "types": "./src/release.ts",
       "default": "./dist/release.js"

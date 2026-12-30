@@ -20,7 +20,7 @@ describe("ROSTERLOCK_V1_PIECEINFO_CASTER_JSONSCHEMA", () => {
   });
 
   it("accepts humanInfo.image explicitly set to null", () => {
-    // Same nullable() regression check as officialSelections - image also
+    // Same nullable() regression check as suggestedSelections - image also
     // carries the imageDataURI custom keyword, so this also confirms the
     // keyword correctly doesn't run against the null branch.
     const withNullImage = cloneJSON(pieceInfoJson) as typeof pieceInfoJson & {

@@ -6,7 +6,7 @@ type RosterLockEngineConfig = RosterLockV1Config["engine"];
 import { assetsSchema, assetKeywords } from "./asset";
 import { requirementsSchema, requirementKeywords } from "./requirements";
 import { pathVariablesSchema, pathVariableKeywords } from "./variables";
-import { officialSelectionsSchema, officialSelectionsKeywords } from "./officialSelections";
+import { suggestedSelectionsSchema, suggestedSelectionsKeywords } from "./suggestedSelections";
 import { gameConfigSchemaSchema, gameConfigSchemaKeywords } from "./gameConfigSchema";
 import { nullable, defineKeyword } from "../../../../../util-types/json-schema";
 import { countSchema } from "../../../shared/count";
@@ -47,7 +47,8 @@ export const engineSchema: JSONSchemaType<RosterLockEngineConfig> = {
       required: [],
       additionalProperties: pieceDefinitionSchema
     },
-    officialSelections: nullable(officialSelectionsSchema),
+    // Ready-made selection configs per piece type - see ./suggestedSelections.ts.
+    suggestedSelections: nullable(suggestedSelectionsSchema),
     // A valid JSON Schema for an object (see ./gameConfigSchema.ts). The
     // lock's gameConfig is checked against it at the lock's root (see
     // ../../game-config.ts); the game launcher plugin still checks gameConfig
@@ -60,7 +61,7 @@ export const engineKeywords = [
   ...pathVariableKeywords,
   ...requirementKeywords,
   ...assetKeywords,
-  ...officialSelectionsKeywords,
+  ...suggestedSelectionsKeywords,
   ...gameConfigSchemaKeywords,
   pieceCountSchemaValidator,
 ]

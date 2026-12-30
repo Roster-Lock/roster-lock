@@ -12,7 +12,6 @@ function launcher(pluginName: string, overrides: Partial<AvailableGameLauncher> 
     supportedConnectionModes: {},
     support: { supported: true },
     downloadable: true,
-    engineSha: "sha",
     gameConfigSchema: {}, localConfigSchema: {},
     ...overrides,
   } as AvailableGameLauncher;

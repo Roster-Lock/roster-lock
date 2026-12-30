@@ -48,8 +48,8 @@ export type RosterLockEngineConfig = {
   Informational only, like gameConfigSchema: a game launcher validates the
   lock's selection config by its own rules, never by whether it matches one of
   these (they're only as trustworthy as whoever wrote the lock). They are part
-  of the engine section a launcher's engineSha hashes, though, so a lock keeps
-  the launcher's own copy as-is.
+  of the engine section, though, which a matchmaker may require to be exactly
+  the game launcher's own engine config.
 
   Script refs in a suggestion's config point into the suggestion's own
   scriptDictionary, not the lock's.

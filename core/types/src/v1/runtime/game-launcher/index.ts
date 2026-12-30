@@ -2,7 +2,7 @@
 import { RosterLockV1Config } from "../../lock";
 import { RosterLockV1SyncDLResult } from "../../request";
 import { RoomMachine } from "../../relay";
-import { PlayerId, Sha256 } from "../../shared";
+import { PlayerId } from "../../shared";
 import type { AnySchema, JSONSchemaType } from "ajv";
 
 // Which coordinator connects the players' machines - e.g. "direct-ip"
@@ -223,15 +223,6 @@ export type GameLauncherPlugin<T> = {
   // (e.g. services/direct-ip-coordinator). Only list one startGame genuinely
   // handles: a matchmaker refuses a match whose coordinator isn't here.
   supportedConnectionModes: Record<CoordinatorType, ConnectionModeOption>,
-  // Identifies the RosterLockEngineConfig this plugin was built against - a
-  // sha256 of the canonical JSON of the whole engine section (name, version,
-  // pieceDefinitions, gameConfigSchema, suggestedSelections). Before a room
-  // can be created, this is compared against the same hash computed over the
-  // roster config's own engine section ("Engine Sha" in
-  // docs/v2/ikemen-go/general-plan.md) - a mismatch means the roster wasn't
-  // built for this plugin's engine config (e.g. a missing defName path
-  // variable, or a gameConfigSchema that isn't the plugin's).
-  engineSha: Sha256,
   // JSON Schema for StartGameArgs["gameConfig"]. Set even when empty ({}).
   gameConfigSchema: JSONSchemaType<T>,
   // JSON Schema for this plugin's other per-machine settings (e.g. a
